@@ -153,7 +153,7 @@ func move(wish: Vector3, speed: float, delta: float) -> void:
 	else:
 		var dir := to.normalized()
 		if b.under_tube(dir, GIRTH):                     # round the outside of a tube
-			dir = _spot.normalized()
+			dir = b.beside_tube(dir, _spot, GIRTH)
 		for s: Array in b.stones:
 			var off := dir * BallWorld.R - (s[0] as Vector3)
 			var gap: float = s[1] + GIRTH * 0.8
@@ -226,8 +226,17 @@ func ground_under(from: Vector3, dir: Vector3) -> Vector3:
 		if t > 0.0 and Vector2(hit.x, hit.y - BallWorld.BORE * 0.5).length() < BallWorld.BORE * 0.5:
 			if q.z > -0.4 and absf(q.x) < 1.0:
 				return b.to_global(far)
-			_then = far
-			return b.to_global(m * Vector3(0, 0, -0.6))
+			return _into(m)
 	var half := o.dot(d)
 	var root_ := half * half - o.length_squared() + BallWorld.R * BallWorld.R
-	return b.to_global(o + d * (-half + sqrt(root_))) if root_ > 0.0 else Vector3.INF
+	var on := -half + sqrt(root_) if root_ > 0.0 else -1.0
+	var side := b.tube_on(o, d, on) if b.tube_at(_spot) == "" else ""
+	if side != "":                                       # the side of a tube: in by its mouth
+		return _into(b.mouths[side])
+	return b.to_global(o + d * on) if on > 0.0 else Vector3.INF
+
+
+## Where to walk to go into a tube: to just before its mouth, and then along it.
+func _into(m: Transform3D) -> Vector3:
+	_then = m * Vector3(0, 0, BallWorld.TUBE + 2.0)
+	return ball().to_global(m * Vector3(0, 0, -0.6))

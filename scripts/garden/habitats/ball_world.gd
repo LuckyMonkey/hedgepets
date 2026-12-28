@@ -101,6 +101,37 @@ func under_tube(dir: Vector3, by := 0.5) -> bool:
 	return false
 
 
+## The same spot, moved out sideways to clear the tube it's under, to the side `from` is on.
+func beside_tube(dir: Vector3, from: Vector3, by := 0.5) -> Vector3:
+	for m: Transform3D in mouths.values():
+		var q := m.affine_inverse() * (dir * R)
+		if q.z > LIP - 0.4 and q.z < TUBE and absf(q.x) < BORE * 0.5 + by and q.y < BORE + by:
+			q.x = signf((m.affine_inverse() * from).x) * (BORE * 0.5 + by + 0.02)
+			var out := (m * q).normalized()
+			return from.normalized() if under_tube(out, by) else out
+	return dir
+
+
+## The tube whose outside a line (ball space) meets first, less than `within` along it, or "".
+func tube_on(from: Vector3, dir: Vector3, within: float) -> String:
+	var best := within
+	var out := ""
+	for id: String in mouths:
+		var inv := (mouths[id] as Transform3D).affine_inverse()
+		var o := inv * from - Vector3(0, BORE * 0.5, 0)
+		var d := inv.basis * dir
+		var a := d.x * d.x + d.y * d.y
+		var b := o.x * d.x + o.y * d.y
+		var root_ := b * b - a * (o.x * o.x + o.y * o.y - BORE * BORE * 0.25)
+		if a < 0.0001 or root_ < 0.0:
+			continue
+		var t := (-b - sqrt(root_)) / a
+		if t > 0.0 and t < best and o.z + d.z * t > 0.0 and o.z + d.z * t < TUBE:
+			best = t
+			out = id
+	return out
+
+
 # ------------------------------------------------------------------ the land
 static func _on_cube(face: int, u: float, v: float) -> Vector3:
 	var a := tan((u * 2.0 - 1.0) * PI * 0.25)                 # (even-sized cells, not big ones in the middle)

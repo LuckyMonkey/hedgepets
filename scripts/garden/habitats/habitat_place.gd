@@ -364,7 +364,7 @@ func _look_from_outside(delta: float) -> void:
 	cam.look_at(w[0])
 	if not _outside_air.has(cam_habitat):
 		var clear := (world.node_of(cam_habitat).get("air") as Environment).duplicate() as Environment
-		clear.fog_enabled = false
+		clear.fog_density = 0.0                          # (switched off, every material would compile again: seconds, on a phone)
 		if clear.sky != null:                            # and nothing but sky round it
 			clear.sky = clear.sky.duplicate()
 			clear.sky.sky_material = clear.sky.sky_material.duplicate()

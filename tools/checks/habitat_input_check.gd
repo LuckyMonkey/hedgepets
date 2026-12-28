@@ -85,6 +85,21 @@ func _tap_on(place: Node3D, id: String, mid: Vector2) -> void:
 			waited += 1
 			await process_frame
 		_want(place.world.active == tube, "ball: a tap ahead, in the tube from %s to %s, didn't lead there" % [here, tube])
+		for x: float in [3.6, -3.6]:                     # and from outside, a tap on a tube's side
+			await place.world.open(here)
+			await _built(place.world, tube)
+			place.put(x, 1.6, -PI * 0.5 * signf(x), tube)
+			await _frames(3)
+			var side: Vector3 = place.ball().to_global(place.ball().mouths[tube] * Vector3(0, BallWorld.BORE * 0.5, 3.0))
+			if place.cam.is_position_behind(side):
+				place.put(x, 1.6, PI * 0.5 * signf(x), tube)
+				await _frames(3)
+			await _tap(place.cam.unproject_position(side))
+			waited = 0
+			while place.world.active == here and waited < 900:
+				waited += 1
+				await process_frame
+			_want(place.world.active == tube, "ball: a tap on the side of the tube from %s to %s, from %s, didn't lead in" % [here, tube, "one side" if x > 0.0 else "the other"])
 		await place.world.open(here)
 
 
