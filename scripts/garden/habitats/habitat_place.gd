@@ -14,6 +14,7 @@ const WALK := 2.7
 const RUN := 4.6
 const PIVOT := 0.8                       # the camera looks at this height over the pet
 const GIRTH := 0.4                       # half as wide as a pet
+const STEP := 0.5                        # the shortest walk worth taking
 const FAR := 90.0
 const GROW_US := 6000                    # building next door while you walk: at most this much of a frame
 const NOTE_AT := Vector2(90, 150)
@@ -141,7 +142,7 @@ func _corner_button(text: String, row: int, pressed: Callable) -> void:
 
 
 func build_steps() -> Array:
-	return [["Digging the way down", _build_world], ["Growing the first of it", _build_first], ["And what's next to it", _build_next]]
+	return [["Digging the way down", _build_world], ["Growing the first of it", _build_first], ["And what's next to it", _build_next], ["Letting your eyes get used to it", _first_look]]
 
 
 func _build_world() -> void:
@@ -157,6 +158,112 @@ func _build_world() -> void:
 		var v := T4DPortalView.new()
 		add_child(v)
 		_views.append(v)
+
+
+## Draw one of every kind of surface here, one a frame, while the loading card is up. The web compiles a shader the first
+## time it draws one: all of them in the first frame would freeze a phone for seconds.
+func _first_look() -> void:
+	if _prebuilding:
+		return                                           # (you're still in the garden, looking at it)
+	pause_garden(true)                                   # (the light has to be as it will be)
+	visible = true
+	cam.make_current()
+	var things: Array[Node] = [_pick_pet(), _samples()]
+	add_child(things[1])
+	for h: String in world.residents():
+		things.append(world.node_of(h))
+	var hidden: Array[GeometryInstance3D] = []
+	var kinds := {}
+	for t in things:
+		for g: GeometryInstance3D in t.find_children("*", "GeometryInstance3D", true, false):
+			if t is not HedgePetNode and g.visible:
+				g.visible = false
+				hidden.append(g)
+			var kind := _kind_of(g)
+			if not kind.is_empty() and not kinds.has(kind):
+				kinds[kind] = _one_of(g)
+	cam.global_position = world.node_of(world.active).global_position + Vector3(0, 2, 0)
+	var lamp := OmniLight3D.new()
+	lamp.visible = false
+	cam.add_child(lamp)
+	for look: Dictionary in [look_of(world.active)] + _lamplit():
+		cam.environment = HabitatArt.air(look)
+		lamp.visible = not look.has("top")
+		for n: GeometryInstance3D in kinds.values():
+			add_child(n)
+			var box := n.get_aabb()
+			var small := 0.2 / maxf(box.get_longest_axis_size(), 0.01)
+			n.global_transform = cam.global_transform * Transform3D(Basis.from_scale(Vector3.ONE * small), Vector3(0, 0, -1) - box.get_center() * small)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			remove_child(n)
+	for n: GeometryInstance3D in kinds.values():
+		n.free()
+	lamp.free()
+	for g in hidden:
+		g.visible = true
+	things[1].free()
+
+
+## Looks (as in look_of) with lamps instead of a sky: everything is drawn with other shaders there.
+func _lamplit() -> Array:
+	return []
+
+
+## One of each thing that's only in habitats further in, for _first_look.
+func _samples() -> Node3D:
+	return Node3D.new()
+
+
+func _mesh_of(g: GeometryInstance3D) -> Mesh:
+	if g is MultiMeshInstance3D:
+		return (g as MultiMeshInstance3D).multimesh.mesh if (g as MultiMeshInstance3D).multimesh != null else null
+	return (g as MeshInstance3D).mesh if g is MeshInstance3D else null
+
+
+## What decides which shaders g is drawn with, or [] if there's nothing to draw.
+func _kind_of(g: GeometryInstance3D) -> Array:
+	var many := g as MultiMeshInstance3D
+	var mesh := _mesh_of(g)
+	if mesh == null or mesh.get_surface_count() == 0:
+		return []
+	var kind := [many != null, g.layers, (g.material_overlay as ShaderMaterial).shader if g.material_overlay is ShaderMaterial else null]
+	for k in range(mesh.get_surface_count()):
+		var m: Material = g.material_override
+		if m == null and g is MeshInstance3D:
+			m = (g as MeshInstance3D).get_active_material(k)
+		elif m == null:
+			m = mesh.surface_get_material(k)
+		kind.append((m as ShaderMaterial).shader if m is ShaderMaterial else m)
+	return kind
+
+
+## A copy of g to draw: just one, if there are many.
+func _one_of(g: GeometryInstance3D) -> GeometryInstance3D:
+	var many := g as MultiMeshInstance3D
+	var mesh := _mesh_of(g)
+	var copy: GeometryInstance3D
+	if many != null:
+		var from := many.multimesh
+		var mm := MultiMesh.new()
+		mm.transform_format = from.transform_format
+		mm.use_colors = from.use_colors
+		mm.use_custom_data = from.use_custom_data
+		mm.mesh = mesh
+		mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D.IDENTITY)
+		copy = MultiMeshInstance3D.new()
+		copy.multimesh = mm
+	else:
+		copy = MeshInstance3D.new()
+		copy.mesh = mesh
+		for k in range(mesh.get_surface_count()):
+			copy.set_surface_override_material(k, (g as MeshInstance3D).get_surface_override_material(k))
+	copy.material_override = g.material_override
+	copy.material_overlay = g.material_overlay
+	copy.layers = g.layers
+	copy.cast_shadow = g.cast_shadow
+	return copy
 
 
 ## A habitat, and in each of its openings the colour of the air beyond (for when no view is on it).
@@ -459,9 +566,8 @@ func tap_at(on_screen: Vector2) -> void:
 	if from_outside:
 		_step_outside(false)
 		return
-	if cam.unproject_position(_seen.affine_inverse() * (at + Vector3(0, 0.35, 0))).distance_to(on_screen) < 80.0:
-		pet.tap()
-		return
 	var p := ground_under(_seen * cam.project_ray_origin(on_screen), _seen.basis * cam.project_ray_normal(on_screen))
-	if p != Vector3.INF:
+	if cam.unproject_position(_seen.affine_inverse() * (at + Vector3(0, 0.35, 0))).distance_to(on_screen) < 80.0 or p.distance_to(at) < STEP:
+		pet.tap()                                        # on the pet, or so near that a walk there wouldn't show
+	elif p != Vector3.INF:
 		goal = p

@@ -103,6 +103,25 @@ func _tap_on(place: Node3D, id: String, mid: Vector2) -> void:
 		await place.world.open(here)
 
 
+## A tap on or beside the pet always does something: it hops, or it walks.
+func _close_taps(place: Node3D, id: String) -> void:
+	var middle: Vector2 = place.cam.unproject_position(place.at + Vector3(0, 0.35, 0))
+	var dead := []
+	for out: float in [0.0, 60.0, 100.0, 140.0, 180.0, 220.0]:
+		for k in range(8):
+			var on := middle + Vector2.from_angle(k * TAU / 8.0) * out
+			if on.y < middle.y - 150.0:
+				continue                                 # (over its head, there's no ground there)
+			place.goal = Vector3.INF
+			place.pet.joy = 0.0
+			place.tap_at(on)
+			if place.pet.joy < 1.0 and (place.goal == Vector3.INF or place.goal.distance_to(place.at) < 0.5):
+				dead.append(Vector2i(on - middle))
+	place.goal = Vector3.INF
+	_want(dead.is_empty(), "%s: taps this near the pet did nothing: %s" % [id, dead])
+	await _frames(60)
+
+
 func _built(world: T4DWorld, socket_id: String) -> void:
 	var waited := 0
 	while not world.is_passable(socket_id) and waited < 3000:
@@ -133,6 +152,7 @@ func _run() -> void:
 			yaw = place.yaw
 			await _drag(mid, Vector2(150, 20))
 			_want(absf(angle_difference(yaw, place.yaw)) > 0.3, "%s: a drag didn't look round" % id)
+			await _close_taps(place, id)
 			var world: T4DWorld = place.world
 			var most := 0
 			for s: String in LOOPS[id]:

@@ -100,6 +100,19 @@ func make_habitat(id: String) -> Node3D:
 	return made
 
 
+func _lamplit() -> Array:
+	return [SOIL]
+
+
+func _samples() -> Node3D:
+	var n := Node3D.new()
+	var st := HabitatArt.begin()
+	HabitatArt.mushroom(st, Vector3.ZERO, 1.0, Color.WHITE)
+	n.add_child(HabitatArt.finish(st, HabitatArt.glowing()))
+	BlockRoom.pail(n, Vector3.ZERO)
+	return n
+
+
 func whole() -> Array:
 	var box := AABB(room().shape.centre_of(room().shape.cells[0]), Vector3.ZERO)
 	for c in room().shape.cells:
@@ -135,6 +148,12 @@ func approach(socket_id: String) -> void:
 
 
 # ------------------------------------------------------------------ moving about
+## Dropped into another room: where it was going is up there. (A tap on the way down is for when it lands.)
+func carried() -> void:
+	if _was_pitch != INF:
+		goal = Vector3.INF
+
+
 func move(wish: Vector3, speed: float, delta: float) -> void:
 	var r := room()
 	var p := r.to_local(at)
@@ -144,7 +163,6 @@ func move(wish: Vector3, speed: float, delta: float) -> void:
 		if not well.is_empty():
 			var mid: Vector3 = (well[0] as T4DSocket).frame.origin - p
 			wish = Vector3(mid.x, 0, mid.z).limit_length(1.0)
-		goal = Vector3.INF
 		_was_pitch = pitch if _was_pitch == INF else _was_pitch
 		pitch = lerpf(pitch, -1.25, clampf(delta * 7.0, 0.0, 1.0))
 	elif _was_pitch != INF:                              # down: look ahead again
@@ -153,15 +171,16 @@ func move(wish: Vector3, speed: float, delta: float) -> void:
 			_was_pitch = INF
 	var level := Vector3(vel.x, 0, vel.z).lerp(wish * speed, clampf(delta * 8.0, 0.0, 1.0))
 	var open := r.sockets.filter(func(s: T4DSocket) -> bool: return s.kind == "walk" and world.is_passable(s.id))
-	var up := Vector3(0, maxf(-p.y, 0.0) + GIRTH + 0.1, 0)   # (in a hollow, its middle is still over the floor of the cell)
-	var to := r.shape.slide(p + up, p + up + level * delta, GIRTH, open) - up if p.y > -0.4 else p
+	var berth := maxf(GIRTH, r.berth + 0.02)             # (the camera over it has to be clear of the wall too)
+	var up := Vector3(0, maxf(-p.y, 0.0) + berth + 0.1, 0)   # (in a hollow, its middle is still over the floor of the cell)
+	var to := r.shape.slide(p + up, p + up + level * delta, berth, open) - up if p.y > -0.4 else p
 	for s: Array in r.stones:                            # round what's in the way
 		var off := Vector2(to.x, to.z) - (s[0] as Vector2)
 		var gap: float = s[1] + GIRTH * 0.8
 		if off.length() < gap and p.y < 2.0:
 			off = off.normalized() * gap if off.length() > 0.01 else Vector2(gap, 0)
 			var pushed := Vector3(s[0].x + off.x, to.y, s[0].y + off.y)
-			if r.shape.is_free(pushed + up, GIRTH, open):
+			if r.shape.is_free(pushed + up, berth, open):
 				to = pushed
 			else:
 				to = Vector3(p.x, to.y, p.z)
@@ -190,7 +209,7 @@ func move(wish: Vector3, speed: float, delta: float) -> void:
 func camera_reach(pivot: Vector3, want: Vector3) -> float:
 	var r := room()
 	var through := r.sockets.filter(func(s: T4DSocket) -> bool: return not world.beyond(s.id).is_empty())
-	return r.shape.reach(r.to_local(pivot), r.to_local(want), 0.3, through)
+	return r.shape.reach(r.to_local(pivot), r.to_local(want), r.berth, through)
 
 
 func ground_under(from: Vector3, dir: Vector3) -> Vector3:

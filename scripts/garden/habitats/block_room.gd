@@ -4,6 +4,7 @@ extends Node3D
 ## One habitat of the block woods: a Tetris piece of forest, or of the earth under it. Its walls are what would be there
 ## anyway: trees and brush too thick to push through, or soil and roots.
 
+const LUMPS := 0.38                      # how far the walls of a burrow bulge, at most
 const CELL := 10.0
 const DOOR := Vector2(4.0, 4.0)
 
@@ -13,6 +14,7 @@ var shape: T4DShape
 var sockets: Array = []
 var stones: Array = []                   # what you walk round: [Vector2, radius]
 var look := {}
+var berth := 0.3                         # how far the camera keeps from its walls
 var _rng := RandomNumberGenerator.new()
 var _earth := false
 var _phase := 0.0
@@ -34,6 +36,7 @@ func build(id: String, spec: Dictionary, shape_: T4DShape, sockets_: Array) -> v
 			continue                                     # a way in from the sky: nothing up there to see
 		HabitatArt.gateway(wood, s.frame, s.size, Color("4a3828") if not _earth else Color("6b4c34"), _rng)
 	if _earth:
+		berth = LUMPS + 0.12
 		await _dig(wood)
 	else:
 		await _ground()
@@ -210,6 +213,10 @@ func _dig(wood: SurfaceTool) -> void:
 	add_child(HabitatArt.finish(lamps, HabitatArt.glowing()))
 
 
+static func pail(to: Node3D, p: Vector3) -> void:
+	GardenProps.part(to, GardenProps.cyl(1.0, 0.75, 1.7, 18), GardenProps.mat("habitatpail", Color("7d95a3")), p + Vector3(0, 0.75, 0), Vector3(82, 30, 0), 0.02)
+
+
 ## Lumps, the same for every face that shares a corner, and none underfoot or at an opening.
 func _rough(p: Vector3) -> Vector3:
 	if p.y < 0.1:
@@ -218,7 +225,7 @@ func _rough(p: Vector3) -> Vector3:
 		var q := s.frame.affine_inverse() * p
 		if absf(q.z) < 0.5 and absf(q.x) < s.size.x * 0.5 + 0.3 and absf(q.y) < s.size.y * 0.5 + 0.3:
 			return p
-	return p + Vector3(sin(p.y * 1.7 + p.z), sin(p.x * 1.3 + p.z * 1.9), sin(p.y * 1.1 + p.x * 1.5)) * 0.38
+	return p + Vector3(sin(p.y * 1.7 + p.z), sin(p.x * 1.3 + p.z * 1.9), sin(p.y * 1.1 + p.x * 1.5)) * LUMPS
 
 
 # ------------------------------------------------------------------ the planting
@@ -292,8 +299,7 @@ func _floor_things(st: SurfaceTool, spec: Dictionary) -> void:
 	match spec.get("feature", ""):
 		"bucket":                                        # somebody left a pail out here
 			var p := Vector3(6.6, 0, 13.4)
-			var pail := GardenProps.mat("habitatpail", Color("7d95a3"))
-			GardenProps.part(self, GardenProps.cyl(1.0, 0.75, 1.7, 18), pail, p + Vector3(0, 0.75, 0), Vector3(82, 30, 0), 0.02)
+			pail(self, p)
 			stones.append([Vector2(p.x, p.z), 1.1])
 		"pond":
 			var p := Vector3(12.8, 0.03, 3.2)

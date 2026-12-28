@@ -78,6 +78,12 @@ func _visit(id: String) -> void:
 	_want(place.inside and not den.inside, "%s: the tunnel in the den didn't lead there" % id)
 	_want(root.get_viewport().get_camera_3d() == place.cam, "%s: its camera isn't the one in use" % id)
 	var world: T4DWorld = place.world
+	var unseen := 0
+	for h: String in world.residents():                  # (put away while one of each kind of surface is drawn)
+		for g: GeometryInstance3D in world.node_of(h).find_children("*", "GeometryInstance3D", true, false):
+			unseen += int(not g.visible)
+	_want(unseen == 0, "%s: %d things still hidden after loading" % [id, unseen])
+	_want(_low_passes() == 1 and AudioServer.get_bus_volume_db(0) < 0.0, "%s: the garden isn't muffled from there" % id)
 	var ways := 0
 	var nowhere := []
 	for h: String in world.graph.habitats:
@@ -128,6 +134,10 @@ func _visit(id: String) -> void:
 	_want(place._note.visible and place._note.is_visible_in_tree() and place._note.text != "", "%s: nothing says how to walk" % id)
 	if id == "blocks":
 		await _everywhere(place)
+		await _under_ground(place)
+		await _falling_tap(place)
+		await world.open("trailhead")
+		place.approach("oaks")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var been := {}
@@ -156,6 +166,63 @@ func _visit(id: String) -> void:
 	_want(root.get_viewport().get_camera_3d() == garden.camera, "%s: the garden's camera isn't back" % id)
 	_want(pet.scale.is_equal_approx(size), "%s: %s came home a different size (%s, was %s)" % [id, pet.name, pet.scale, size])
 	_want(absf(pet.global_position.y) < 5.0, "%s: %s didn't come home" % [id, pet.name])
+	_want(_low_passes() == 0 and AudioServer.get_bus_volume_db(0) == 0.0, "%s: the garden still sounds muffled" % id)
+
+
+func _low_passes() -> int:
+	return range(AudioServer.get_bus_effect_count(0)).filter(func(i: int) -> bool: return AudioServer.get_bus_effect(0, i) is AudioEffectLowPassFilter).size()
+
+
+## Wherever you stand in the burrow, the camera is on this side of the earth.
+func _under_ground(place: Node3D) -> void:
+	await place.world.open("burrow")
+	var room: BlockRoom = place.world.node_of("burrow")
+	for s: T4DSocket in room.sockets:
+		await _built(place.world, s.id)
+	var earth: Mesh
+	for m: MeshInstance3D in room.find_children("*", "MeshInstance3D", true, false):
+		if m.mesh != null and m.material_override == HabitatArt.painted() or m.mesh != null and m.mesh.get_surface_count() > 0 and m.mesh.surface_get_material(0) == HabitatArt.painted():
+			if earth == null or m.mesh.get_aabb().get_volume() > earth.get_aabb().get_volume():
+				earth = m.mesh
+	var walls := earth.generate_triangle_mesh()
+	var looked := 0
+	var out := 0
+	for c in room.shape.cells:
+		var mid := room.shape.centre_of(c)
+		for k in range(81):
+			var p := Vector2(mid.x + k % 9 - 4.0, mid.z + k / 9 - 4.0)
+			for facing in range(12):
+				for tip: float in [-1.1, -0.3, 0.25]:
+					place.put(p.x, p.y, facing * TAU / 12.0)
+					place.pitch = tip
+					place._place_camera(1.0)
+					if place.cam_habitat != "burrow":
+						continue
+					looked += 1
+					out += int(not walls.intersect_segment(room.to_local(place.at + Vector3(0, 0.8, 0)), room.to_local(place.cam.global_position)).is_empty())
+	print("blocks: looked %d ways in the burrow" % looked)
+	_want(looked > 5000 and out == 0, "blocks: the camera was in the earth %d times of %d" % [out, looked])
+
+
+## A tap on the way down the hole is where it goes when it lands.
+func _falling_tap(place: Node3D) -> void:
+	await place.world.open("root")
+	await _built(place.world, "hole")
+	place.approach("hole")
+	place.pitch = -0.3
+	await _frames(3)
+	place.tap_at(place.cam.unproject_position(place.world.socket_frame("root", "hole").origin))
+	var t := 0
+	while place.world.active == "root" and t < 900:
+		t += 1
+		await process_frame
+	_want(place.world.active == "sky", "blocks: didn't fall down the hole")
+	await _frames(20)
+	var under: Vector3 = place.at
+	place.tap_at(Vector2(216, 864))
+	_want(place.goal != Vector3.INF and under.y - place.goal.y > 1.0, "blocks: this doesn't try a tap in the air")
+	await _frames(300)
+	_want(Vector2(place.at.x - under.x, place.at.z - under.z).length() > 1.0, "blocks: a tap on the way down was forgotten")
 
 
 ## From the middle of every cell of every room a tap on the ground is walked to, with the camera left as it was.
