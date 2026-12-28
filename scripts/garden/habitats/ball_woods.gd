@@ -214,7 +214,7 @@ func ground_under(from: Vector3, dir: Vector3) -> Vector3:
 	for id: String in b.mouths:                          # into a tube: to its mouth, then along it
 		var m: Transform3D = b.mouths[id]
 		var facing := d.dot(m.basis.z)
-		if facing < 0.05 or not world.is_passable(id):
+		if facing < 0.05:
 			continue
 		var gate := m.origin + m.basis.z * BallWorld.LIP
 		var t := (gate - o).dot(m.basis.z) / facing

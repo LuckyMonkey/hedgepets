@@ -203,8 +203,8 @@ func ground_under(from: Vector3, dir: Vector3) -> Vector3:
 	for s: T4DSocket in r.sockets:                       # through an opening: go on in, a few steps
 		var f := world.socket_frame(world.active, s.id)
 		var facing := dir.dot(f.basis.z)
-		if facing < 0.05 or not world.is_passable(s.id):
-			continue
+		if facing < 0.05 or world.graph.edge(world.active, s.id).is_empty():
+			continue                                     # (if it isn't built yet: it waits there until it is)
 		var t := (f.origin - from).dot(f.basis.z) / facing
 		if t > 0.0 and t < best and s.in_line(r.to_local(from + dir * t)):
 			best = t

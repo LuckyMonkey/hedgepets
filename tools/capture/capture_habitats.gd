@@ -50,8 +50,8 @@ func _run() -> void:
 		var a := s.split(":")
 		if a[0] != place.world.active:
 			await place.world.open(a[0])
-		for k in range(6):
-			await place.world.prepare()
+		while not place.world.graph.neighbours(a[0]).all(place.world.is_ready_for):
+			await process_frame
 		place.put(float(a[1]), float(a[2]), deg_to_rad(float(a[3])))
 		place.pitch = deg_to_rad(float(a[4]))
 		place._title.text = place.world.node_of(a[0]).title

@@ -19,6 +19,14 @@ func _want(ok: bool, what: String) -> void:
 		print("FAIL: ", what)
 
 
+## Wait until what's beyond an opening is built (the place does that itself, a little each frame).
+func _built(world: T4DWorld, socket_id: String) -> void:
+	var t := 0
+	while not world.is_passable(socket_id) and t < 3000:
+		t += 1
+		await process_frame
+
+
 func _frames(n: int) -> void:
 	for k in range(n):
 		await process_frame
@@ -80,8 +88,7 @@ func _visit(id: String) -> void:
 				continue
 			if world.active != h:
 				await world.open(h)
-			for k in range(8):
-				await world.prepare()
+			await _built(world, s.id)
 			place.approach(s.id)
 			await _frames(3)
 			var before := world.crossings
@@ -98,6 +105,25 @@ func _visit(id: String) -> void:
 			_inside(place, id, "after %s/%s" % [h, s.id])
 			ways += 1
 	print("%s: %d openings tapped and walked through" % [id, ways])
+	var early: Array = {"blocks": ["oaks", "burrow", "deeper"], "ball": ["oak", "meadow", "ferns"]}[id]
+	var beyond: String = world.graph.edge(early[1], early[2])["to"]
+	await world.open(early[0])                           # (which lets go of what's beyond)
+	await world.open(early[1])
+	place.approach(early[2])
+	place.pitch = -0.3                                   # (it was still looking down from the fall)
+	for k in range(30):                                  # (the builder held back, until the camera is still)
+		place._growing = true
+		await process_frame
+	_want(not world.is_passable(early[2]), "%s: %s was there already: this doesn't try an early tap" % [id, beyond])
+	var gap := world.socket_frame(early[1], early[2])
+	place.tap_at(place.cam.unproject_position(gap.origin + gap.basis.y * 0.6))   # (above the horizon: no ground to hit instead)
+	_want(place.goal != Vector3.INF, "%s: a tap on an opening went nowhere, because what's beyond wasn't built" % id)
+	place._growing = false
+	var wait := 0
+	while world.active == early[1] and wait < 1500:
+		wait += 1
+		await process_frame
+	_want(world.active == beyond, "%s: a tap before %s was built didn't lead there in the end" % [id, beyond])
 	_want(nowhere == (["sky/fall"] if id == "blocks" else []), "%s: these openings lead nowhere: %s" % [id, nowhere])   # (you only fall in by that one)
 	_want(place._note.visible and place._note.is_visible_in_tree() and place._note.text != "", "%s: nothing says how to walk" % id)
 	if id == "blocks":
