@@ -14,6 +14,7 @@ const WALK := 2.7
 const RUN := 4.6
 const PIVOT := 0.8                       # the camera looks at this height over the pet
 const FAR := 90.0
+const NOTE_AT := Vector2(90, 150)
 
 var world: T4DWorld
 var pet: HedgePetNode
@@ -31,6 +32,7 @@ var _press := Vector2.INF
 var _moved := false
 var _since_look := 9.0
 var _told := false
+var _note: Label                         # (the garden's toasts are put away with the garden)
 var _sun: DirectionalLight3D
 var from_outside := false                # 🔭: the whole habitat, seen from outside it
 var _spin := 0.6
@@ -42,7 +44,7 @@ func make_graph() -> T4DGraph:
 	return T4DGraph.new()
 
 
-## Build a habitat: a Node3D with `air` (Environment), `mist` (Color) and `title` (String).
+## Build a habitat: a Node3D with `air` (Environment) and `title` (String).
 func make_habitat(_id: String) -> Node3D:
 	return null
 
@@ -81,6 +83,10 @@ func whole() -> Array:
 	return [at, 30.0]
 
 
+func muffle() -> Vector2:
+	return Vector2(2400.0, -10.0)                        # the garden's birds, a long way up
+
+
 func hint() -> String:
 	return "Tap to walk there. Drag to look around."
 
@@ -94,6 +100,16 @@ func setup(g: Node3D) -> void:
 	cam.far = FAR
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
 	add_child(cam)
+	_note = Label.new()
+	_note.position = NOTE_AT
+	_note.size = Vector2(900, 0)
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.add_theme_font_size_override("font_size", 40)
+	_note.add_theme_color_override("font_outline_color", Color(0.15, 0.12, 0.08, 0.6))
+	_note.add_theme_constant_override("outline_size", 10)
+	_note.visible = false
+	_ui.add_child(_note)
 	_corner_button("🔭", 0, func() -> void: _step_outside(not from_outside))
 
 
@@ -113,18 +129,8 @@ func _corner_button(text: String, row: int, pressed: Callable) -> void:
 	_ui.add_child(b)
 
 
-func loading_note() -> String:
-	return "The first time takes a little while."
-
-
 func build_steps() -> Array:
 	return [["Digging the way down", _build_world], ["Growing the first of it", _build_first], ["And what's next to it", _build_next]]
-
-
-func _build() -> void:
-	await _build_world()
-	await _build_first()
-	await _build_next()
 
 
 func _build_world() -> void:
@@ -167,12 +173,17 @@ func _arrive() -> void:
 	place_pet()
 	_heading_now = yaw
 	_dist_now = dist
-	_title.text = (world.node_of(world.active)).get("title")
+	_title.text = world.node_of(world.active).get("title")
+	Telemetry.event("habitat", {"place": name, "to": world.active})
 	_pose_pet(0.0)
 	_place_camera(1.0)
 	if not _told:
 		_told = true
-		garden.game.toast(hint())
+		_note.text = hint()
+		Motion.slide_in(_note, NOTE_AT, Vector2(0, -18))
+		var t := Motion.channel(_note, "hold")
+		t.tween_interval(6.0)
+		t.tween_property(_note, "modulate:a", 0.0, Motion.SLOW)
 
 
 func _depart() -> void:
@@ -200,7 +211,7 @@ func _pick_pet() -> HedgePetNode:
 
 func _on_entered(habitat: String, _from: String) -> void:
 	_title.text = world.node_of(habitat).get("title")
-	Telemetry.event("habitat", {"to": habitat})
+	Telemetry.event("habitat", {"place": name, "to": habitat})
 
 
 func _process(delta: float) -> void:

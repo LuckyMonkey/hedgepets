@@ -171,7 +171,7 @@ the trailhead, the mossy fork (the hub), fern hollow, the ridge (an overlook), c
 and the nursery off the fork, where the lady potting at her bench has something to say and seeds for you. Each clearing
 has things to find: litter and dumped junk (coins), forage for the nursery's basket, and wild seeds. See docs/NURSERY.md. Your followers trail behind you and gather round when you stop; a pet in the
 bucket sits beside you in it, and *Let out* makes it one more follower, home with you afterwards.
-The burrow and the woods share `elsewhere.gd` (going, coming back, borrowing pets); `tools/checks/woods_check.gd`.
+The burrow, the woods, the block woods and the ball woods share `elsewhere.gd` (going, coming back, borrowing pets); `tools/checks/woods_check.gd`.
 
 **Saving:** every 8 s and the moment you leave (tab hidden, app backgrounded, window closed). On the web the save also
 goes to the browser's localStorage, written at once; loading takes whichever copy is newer (`WebSave`).

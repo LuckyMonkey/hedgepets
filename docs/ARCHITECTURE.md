@@ -46,7 +46,8 @@ scripts/
     woods_trees.gd       which trees stand where in the woods (the look is TreeFactory's)
     distant_land.gd      the land past the woods, a 1:16 miniature drawn as the sky
       land/              its layers: terrain -> forest -> landmarks
-    elsewhere.gd         base for places you go to and come back from (woods, den)
+    elsewhere.gd         base for places you go to and come back from (woods, den, habitats)
+    habitats/            the block woods and the ball woods, on addons/tat4d (rooms joined by openings)
     garden_grab.gd       hands-on yard work (drag junk, haul, mend, wheelbarrow)
     garden_story.gd      the journal, cause-and-effect captions, introductions
     nursery.gd, porch_watcher.gd, den.gd, hideouts.gd, perches.gd, soundscape.gd, ...

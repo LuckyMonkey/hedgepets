@@ -17,10 +17,8 @@ const FILLS := ["aaaabbbbccccdddd", "aabbaabbccddccdd", "aaababbbcccdcddd", "aaa
 
 var title := ""
 var air: Environment
-var mist := Color.WHITE
 var mouths := {}                         # socket id -> Transform3D: x right, y up (to the middle), z along the tube
 var stones: Array = []                   # what you walk round: [where on the ground, radius]
-var pieces := 0
 var _rng := RandomNumberGenerator.new()
 var _phase := 0.0
 var _tilt := Basis.IDENTITY              # how the tiling sits on the ball, so its seams miss the mouths
@@ -40,7 +38,6 @@ static func socket_of(id: String, m: Transform3D) -> T4DSocket:
 func build(id: String, spec: Dictionary, beyond: Dictionary) -> void:
 	name = "Ball_" + id
 	title = spec["title"]
-	mist = spec["look"]["low"]
 	air = HabitatArt.air(spec["look"])
 	_rng.seed = hash("ball " + id)
 	_phase = _rng.randf() * TAU
@@ -49,7 +46,7 @@ func build(id: String, spec: Dictionary, beyond: Dictionary) -> void:
 		mouths[m] = mouth(spec["mouths"][m][0], spec["mouths"][m][1])
 	_land(spec["lands"])
 	for m: String in mouths:
-		_tube(mouths[m], spec["mouths"][m][2], beyond.get(m, mist))
+		_tube(mouths[m], spec["mouths"][m][2], beyond[m])
 	await _plant(spec)
 	var sun := OmniLight3D.new()
 	sun.light_color = spec["look"].get("sunlight", Color("ffe6bc"))
@@ -133,7 +130,6 @@ func _land(lands: Array) -> void:
 					if flip:
 						c = Vector2i(c.y, c.x)
 					of[Vector2i(bx * 4 + c.x, by * 4 + c.y)] = "%d%d%s" % [bx, by, fill[k]]
-				pieces += 4
 		var tint := {}
 		for id: String in of.values():
 			if not tint.has(id):

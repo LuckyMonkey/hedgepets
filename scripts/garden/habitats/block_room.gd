@@ -9,7 +9,6 @@ const DOOR := Vector2(4.0, 4.0)
 
 var title := ""
 var air: Environment
-var mist := Color.WHITE
 var shape: T4DShape
 var sockets: Array = []
 var stones: Array = []                   # what you walk round: [Vector2, radius]
@@ -25,7 +24,6 @@ func build(id: String, spec: Dictionary, shape_: T4DShape, sockets_: Array, join
 	sockets = sockets_
 	look = spec["look"]
 	title = spec["title"]
-	mist = look["low"]
 	air = HabitatArt.air(look)
 	_earth = spec.get("earth", false)
 	_rng.seed = hash(id)
@@ -36,7 +34,7 @@ func build(id: String, spec: Dictionary, shape_: T4DShape, sockets_: Array, join
 			continue                                     # a way in from the sky: nothing up there to see
 		HabitatArt.gateway(wood, s.frame, s.size, Color("4a3828") if not _earth else Color("6b4c34"), _rng)
 		if joined.call(s.id):
-			var still := T4DPortalView.still(s.size, spec.get("beyond", {}).get(s.id, mist))
+			var still := T4DPortalView.still(s.size, spec["beyond"][s.id])
 			still.transform = T4DPortalView.facing_in(s.frame)
 			add_child(still)
 	await Slicer.tick(self if is_inside_tree() else Engine.get_main_loop().root)
@@ -127,7 +125,7 @@ func _ground() -> void:
 	var st := HabitatArt.begin()
 	var area := _bounds().grow(11.0)
 	var grass: Color = look["ground"]
-	var worn: Color = look.get("trail", Color("a48a64"))
+	var worn: Color = Color("a48a64")
 	var at := func(x: float, z: float) -> Array:
 		var p := Vector2(x, z)
 		var o := outside(p)

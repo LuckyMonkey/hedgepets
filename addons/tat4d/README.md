@@ -11,7 +11,7 @@ habitat, and walk through without a cut. It knows nothing about HedgePets.
 | `core/t4d_shape.gd` | A space of cubes joined face to face; what's wrong with one; what's inside; sliding along its walls. |
 | `core/t4d_graph.gd` | Which opening leads where, one way or both; routes. Turns bad joins down with a reason. |
 | `runtime/t4d_world.gd` | Builds where you are and what's next to it, lets the rest go, and carries a traveller across once. |
-| `render/t4d_portal_view.gd` | One live view through an opening. Keep one or two and move them about. |
+| `render/t4d_portal_view.gd` | One live view through an opening. Keep one or two and move them about. Drawn by `t4d_portal.gdshader`. |
 
 Rules a host has to keep:
 

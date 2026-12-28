@@ -1,7 +1,8 @@
 class_name Elsewhere
 extends Node3D
 
-## A place away from the garden that you go to and come back from: the burrow den (den.gd), the woods (woods.gd).
+## A place away from the garden that you go to and come back from: the burrow den (den.gd), the woods (woods.gd),
+## the block woods and the ball woods (habitats/).
 ## Each is built the first time you visit, far from the lawn, with its own camera, light and HUD (a title and a way
 ## back). While you're there the garden waits: its pets, game and hideouts don't process, its sun is off and its HUD
 ## hidden, and its sounds come through filtered. Pets you take along are borrowed - borrow() remembers where each one
@@ -173,15 +174,32 @@ func leave() -> void:
 	if not inside:
 		return
 	inside = false
+	fade(_put_away)
+
+
+## Straight from here to another place, all behind the dark: the garden isn't seen, or touched, on the way.
+func leave_for(other: Elsewhere) -> void:
+	if not inside:
+		return
+	inside = false
+	set_process_unhandled_input(false)
 	fade(func() -> void:
-		set_process(false)
-		set_process_unhandled_input(false)
-		_ui.visible = false
-		visible = false
-		_depart()
-		give_back()
-		garden.camera.make_current()
-		pause_garden(false))
+		_put_away()
+		garden.set_process_unhandled_input(false)
+		garden.game.set_ui_visible(false)
+		other._veil.color.a = 1.0
+		other.enter())
+
+
+func _put_away() -> void:
+	set_process(false)
+	set_process_unhandled_input(false)
+	_ui.visible = false
+	visible = false
+	_depart()
+	give_back()
+	garden.camera.make_current()
+	pause_garden(false)
 
 
 func fade(swap: Callable, out := 0.35, back := 0.45) -> void:

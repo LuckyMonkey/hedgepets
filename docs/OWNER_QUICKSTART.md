@@ -9,6 +9,7 @@ Written 2026-11-13 so you can take the woods (or anything) into your own hands. 
 - **App menu → "HedgePets: play from the woods"**: the game, standing at the woods trailhead, debug coins on.
   Other places: `godot --path ~/work/hedgepets res://garden.tscn -- --start=woods:<place> --debug` with trailhead,
   fork, hollow, ridge, creek, oak, nursery, pond, cellar, pines. Or click a place on the dock's **Woods map**.
+  `--start=blocks` and `--start=ball` go to the block woods and the ball woods.
 - The full tool list (dock, world editor, filmmaker, VS Code) is in `docs/DEV_ENVIRONMENT.md`.
 
 ## Where the woods come from

@@ -27,7 +27,7 @@ habitat is (`make_graph`, `make_habitat`) and how you move in it (`move`, `camer
 
 ## Add a room
 
-Add it to `ROOMS` in `block_woods.gd` (cells, doors as `[cell, face]`, look, trees) and join it in `JOINS`. Mistakes are
+Add it to `ROOMS` in `block_woods.gd` (cells, doors as `[cell, face]`, look, trees, `hue` for its outline) and join it in `JOINS`. Mistakes are
 reported when the place is built: a door on an inside face, a shape in two parts, two joins on one door.
 For a ball, add it to `BALLS` (where each tube starts, which way it goes, its colour) and to `JOINS`. A ball has one or two
 tubes.

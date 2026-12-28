@@ -140,11 +140,8 @@ static func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3
 
 
 ## A low leafy bush, a fern clump: one leaf cluster near the ground.
-static func bush(kind: String, at: Vector3, size: float, seed: int, palette := "") -> Dictionary:
-	var pl := TreeFactory.crown(kind, at + Vector3(0, 0.45 * size, 0), seed, size)
-	if palette != "":
-		pl["palette"] = palette
-	return pl
+static func bush(kind: String, at: Vector3, size: float, seed: int) -> Dictionary:
+	return TreeFactory.crown(kind, at + Vector3(0, 0.45 * size, 0), seed, size)
 
 
 static func rock(parent: Node3D, at: Vector3, size: float, seed: int, tint: Color, layer := 1) -> void:

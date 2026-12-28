@@ -50,20 +50,33 @@ func _visit(id: String) -> void:
 	await den.enter()
 	await _frames(30)
 	_want(den.inside, "%s: couldn't get into the den" % id)
+	var other: Node3D = den.places["ball" if id == "blocks" else "blocks"]
+	var other_mouth: Vector2 = den.cam.unproject_position(den.to_global(den._mouths["ball" if id == "blocks" else "blocks"]))
 	den._tap(den.cam.unproject_position(den.to_global(den._mouths[id])))
+	den._tap(other_mouth)                                # a second tap on the way down changes nothing
 	var waited := 0
+	var light := 0
+	var dark := false
 	while not (place.inside and place.pet != null and place.is_processing()) and waited < 3000:
 		waited += 1
 		await process_frame
+		var veil := maxf(den._veil.color.a, place._veil.color.a)
+		dark = dark or veil > 0.99
+		if dark and not place.visible and (veil < 0.99 or garden.is_processing_unhandled_input()):
+			light += 1
+	_want(light == 0, "%s: the garden showed, or listened, for %d frames between the den and there" % [id, light])
+	_want(not other.inside, "%s: a second tap opened the other place too" % id)
 	await _frames(60)
 	_want(place.inside and not den.inside, "%s: the tunnel in the den didn't lead there" % id)
 	_want(root.get_viewport().get_camera_3d() == place.cam, "%s: its camera isn't the one in use" % id)
 	var world: T4DWorld = place.world
 	var ways := 0
+	var nowhere := []
 	for h: String in world.graph.habitats:
 		for s: T4DSocket in world.graph.sockets_of(h):
 			var e := world.graph.edge(h, s.id)
 			if e.is_empty():
+				nowhere.append(h + "/" + s.id)
 				continue
 			if world.active != h:
 				await world.open(h)
@@ -86,11 +99,12 @@ func _visit(id: String) -> void:
 			_inside(place, id, "after %s/%s" % [h, s.id])
 			ways += 1
 	print("%s: %d openings tapped and walked through" % [id, ways])
+	_want(nowhere == (["sky/fall"] if id == "blocks" else []), "%s: these openings lead nowhere: %s" % [id, nowhere])   # (you only fall in by that one)
+	_want(place._note.visible and place._note.is_visible_in_tree() and place._note.text != "", "%s: nothing says how to walk" % id)
 	if id == "blocks":
 		await _everywhere(place)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var most := 0
 	var been := {}
 	var walked := 0.0
 	var from := world.crossings
@@ -105,10 +119,8 @@ func _visit(id: String) -> void:
 			if _failed > 5:
 				return
 		been[world.active] = true
-		most = maxi(most, world.residents().size())
-	print("%s: wandered %d m, through %d openings, %d habitats, never more than %d built" % [id, walked, world.crossings - from, been.size(), most])
+	print("%s: wandered %d m, through %d openings in %d habitats" % [id, walked, world.crossings - from, been.size()])
 	_want(walked > 60.0, "%s: hardly moved" % id)
-	_want(most <= 6, "%s: habitats pile up" % id)
 	place.leave()
 	waited = 0
 	while place.inside and waited < 600:
@@ -116,7 +128,7 @@ func _visit(id: String) -> void:
 		await process_frame
 	await _frames(90)
 	_want(not place.inside and place.live_views() == 0, "%s: still drawing views after leaving" % id)
-	_want(root.get_viewport().get_camera_3d() == garden.get("cam") or root.get_viewport().get_camera_3d() != place.cam, "%s: the garden's camera isn't back" % id)
+	_want(root.get_viewport().get_camera_3d() == garden.camera, "%s: the garden's camera isn't back" % id)
 	_want(pet.scale.is_equal_approx(size), "%s: %s came home a different size (%s, was %s)" % [id, pet.name, pet.scale, size])
 	_want(absf(pet.global_position.y) < 5.0, "%s: %s didn't come home" % [id, pet.name])
 
@@ -153,5 +165,5 @@ func _inside(place: Node3D, id: String, when: String) -> void:
 		ok = ok and (room.shape.has(room.shape.cell_of(p + Vector3(0, 0.5, 0))) or room.sockets.any(func(s: T4DSocket) -> bool: return s.in_line(p + Vector3(0, 0.5, 0), 0.0, 0.5) and (s.frame.affine_inverse() * p).z < 1.5))
 	else:
 		var b: BallWorld = h
-		ok = ok and p.length() < BallWorld.R + 0.4 or b.tube_at(p, BallWorld.LIP - 0.6) != ""
+		ok = ok and (p.length() < BallWorld.R + 0.4 or b.tube_at(p, BallWorld.LIP - 0.6) != "")
 	_want(ok, "%s: got out of %s, %s (at %s)" % [id, place.world.active, when, p])

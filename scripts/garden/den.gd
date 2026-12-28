@@ -22,10 +22,9 @@ var _t := 0.0
 var _fireflies: Array = []
 
 ## The two old tunnels in the far wall, and where they go (scripts/garden/habitats/). Built on the first visit, like this.
-const TUNNELS := {"blocks": [0.62, "A tunnel. It smells of oak leaves."], "ball": [2.52, "A tunnel. The floor of it is curved."]}
+const TUNNELS := {"blocks": [0.62, preload("res://scripts/garden/habitats/block_woods.gd")], "ball": [2.52, preload("res://scripts/garden/habitats/ball_woods.gd")]}
 var places := {}                     # "blocks" -> the block woods, "ball" -> the ball woods
 var _mouths := {}                    # the same keys -> the middle of its mouth, in the den
-
 
 
 
@@ -42,24 +41,13 @@ func setup(g: Node3D) -> void:
 	position = Vector3(0, DEPTH, 0)
 	super.setup(g)
 	for id: String in TUNNELS:
-		var script := "res://scripts/garden/habitats/%s_woods.gd" % id.trim_suffix("s")
-		if not ResourceLoader.exists(script):
-			continue
-		var place: Elsewhere = load(script).new()
+		var place: Elsewhere = TUNNELS[id][1].new()
 		g.add_child(place)
 		place.setup(g)
 		places[id] = place
 	var begin: String = g.start_place()                  # development: -- --start=blocks, or ball
 	if places.has(begin):
 		g.built.connect(func() -> void: places[begin].enter(), CONNECT_ONE_SHOT)
-
-
-## Down one of the tunnels: up out of the den behind the dark, and into the place it leads to.
-func go_down(id: String) -> void:
-	garden.game.toast(TUNNELS[id][1])
-	leave()
-	await get_tree().create_timer(0.85).timeout
-	places[id].enter()
 
 
 func _arrive() -> void:
@@ -207,7 +195,7 @@ func _build() -> void:
 		GardenProps.part(mouth, GardenProps.cyl(0.95, 0.95, 0.04, 24), dark, Vector3.ZERO, Vector3(90, 0, 0), 0.0)
 		for k in range(11):
 			var b := lerpf(-0.25, PI + 0.25, k / 10.0)
-			GardenProps.part(mouth, GardenProps.cyl(0.1, 0.13, 0.75, 6), root_mat, Vector3(cos(b), sin(b), 0.08) * Vector3(1.0, 1.0, 1.0), Vector3(0, 0, rad_to_deg(b) + (12 if k % 2 == 0 else -9)), 0.006)
+			GardenProps.part(mouth, GardenProps.cyl(0.1, 0.13, 0.75, 6), root_mat, Vector3(cos(b), sin(b), 0.08), Vector3(0, 0, rad_to_deg(b) + (12 if k % 2 == 0 else -9)), 0.006)
 	var env := dark_env(Color("1e1610"), Color("8a6a4a"), 0.35)
 	cam = Camera3D.new()
 	cam.fov = 72.0
@@ -293,7 +281,7 @@ func _tap(at: Vector2) -> void:
 	for id: String in _mouths:
 		var mouth := to_global(_mouths[id])
 		if not cam.is_position_behind(mouth) and cam.unproject_position(mouth).distance_to(at) < 130.0:
-			go_down(id)
+			leave_for(places[id])
 			return
 	for s in _sleepers:
 		var node: HedgePetNode = s["node"]

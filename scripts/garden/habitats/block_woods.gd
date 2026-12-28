@@ -4,7 +4,7 @@ extends HabitatPlace
 ## and an opening in one looks into the next. They aren't laid out anywhere: only the joins (JOINS) say what's beyond
 ## what. Under the oaks is a burrow; at the bottom of the burrow is a hole; and the hole comes out in the sky.
 ##
-## New rooms: add one to ROOMS (cells, doors as [cell, face], look) and join it in JOINS.
+## New rooms: add one to ROOMS (cells, doors as [cell, face], look, and hue, its colour under 🧊) and join it in JOINS.
 
 const GRAVITY := 9.8
 const FALL_MAX := 9.0                    # a small leafy animal doesn't fall fast
@@ -14,33 +14,33 @@ const DAY := {"top": Color("4f94c4"), "low": Color("cfe0d2"), "trees": Color("3f
 const GOLD := {"top": Color("6aa2c0"), "low": Color("f0d9a4"), "trees": Color("8a6a34"), "shade": Color("a08a68"), "ground": Color("9a8238"), "haze": 0.014, "turn": 2.0}
 const DEEP := {"top": Color("2f6a72"), "low": Color("8fb8a4"), "trees": Color("1f4a40"), "shade": Color("55807a"), "ground": Color("3f6a38"), "haze": 0.03, "sun": 0.35, "clouds": 0.1, "turn": 4.0}
 const OPEN := {"top": Color("3f8ed8"), "low": Color("dcecf0"), "trees": Color("5a8258"), "shade": Color("94a8b0"), "ground": Color("8caa48"), "haze": 0.006, "clouds": 0.9, "turn": 1.0}
-const DUSK := {"top": Color("5a5a92"), "low": Color("f0b896"), "trees": Color("4a4a62"), "shade": Color("8a7a92"), "ground": Color("5f7a4a"), "haze": 0.02, "turn": 5.0}
+const PALE := {"top": Color("7aa6bc"), "low": Color("dfe6de"), "trees": Color("6a8480"), "shade": Color("8fa0a0"), "ground": Color("5f7a4a"), "haze": 0.02, "turn": 5.0}
 const HIGH := {"top": Color("3a7ac0"), "low": Color("e4eef4"), "trees": Color("5f7f8c"), "shade": Color("93a8b8"), "ground": Color("7d9a5e"), "haze": 0.008, "clouds": 1.0, "turn": 3.0}
 const SOIL := {"low": Color("33231a"), "shade": Color("b08a6a"), "shade_energy": 0.8, "ground": Color("8a6448"), "haze": 0.016}
 
 const ROOMS := {
-	"trailhead": {"title": "The trailhead", "look": DAY, "trees": ["oak", "maple", "pine"], "brush": ["oak", "maple"],
+	"trailhead": {"title": "The trailhead", "hue": Color("b86bff"), "look": DAY, "trees": ["oak", "maple", "pine"], "brush": ["oak", "maple"],
 		"cells": [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(2, 0, 0), Vector3i(1, 0, 1)],
 		"doors": {"oaks": [Vector3i(2, 0, 0), "px"], "pond": [Vector3i(1, 0, 1), "pz"], "back": [Vector3i(0, 0, 0), "nx"]}},
-	"oaks": {"title": "Under the oaks", "look": GOLD, "trees": ["oak"], "brush": ["oak"],
+	"oaks": {"title": "Under the oaks", "hue": Color("ff9a2e"), "look": GOLD, "trees": ["oak"], "brush": ["oak"],
 		"cells": [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(2, 0, 0), Vector3i(2, 0, 1)],
 		"doors": {"trail": [Vector3i(0, 0, 0), "nx"], "ferns": [Vector3i(2, 0, 1), "pz"], "roots": [Vector3i(1, 0, 0), "nz"]}},
-	"ferns": {"title": "The fern dark", "look": DEEP, "trees": ["pine", "pine", "maple"], "brush": ["willow", "pine"],
+	"ferns": {"title": "The fern dark", "hue": Color("4fd35a"), "look": DEEP, "trees": ["pine", "pine", "maple"], "brush": ["willow", "pine"],
 		"cells": [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(1, 0, 1), Vector3i(2, 0, 1)],
 		"doors": {"oaks": [Vector3i(0, 0, 0), "nx"], "clearing": [Vector3i(2, 0, 1), "px"]}},
-	"clearing": {"title": "The lost pail", "look": OPEN, "trees": ["birch", "maple"], "brush": ["birch", "maple"], "feature": "bucket",
+	"clearing": {"title": "The lost pail", "hue": Color("ffd93b"), "look": OPEN, "trees": ["birch", "maple"], "brush": ["birch", "maple"], "feature": "bucket",
 		"cells": [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(1, 0, 1)],
 		"doors": {"ferns": [Vector3i(0, 0, 0), "nx"], "pond": [Vector3i(1, 0, 1), "pz"]}},
-	"pond": {"title": "The still pool", "look": DUSK, "trees": ["birch", "pine"], "brush": ["willow"], "feature": "pond",
+	"pond": {"title": "The still pool", "hue": Color("4a78ff"), "look": PALE, "trees": ["birch", "pine"], "brush": ["willow"], "feature": "pond",
 		"cells": [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(2, 0, 0), Vector3i(0, 0, 1)],
 		"doors": {"clearing": [Vector3i(0, 0, 1), "pz"], "trail": [Vector3i(2, 0, 0), "px"]}},
-	"burrow": {"title": "A burrow", "look": SOIL, "earth": true,
+	"burrow": {"title": "A burrow", "hue": Color("2fd3e6"), "look": SOIL, "earth": true,
 		"cells": [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(2, 0, 0), Vector3i(3, 0, 0)],
 		"doors": {"up": [Vector3i(0, 0, 0), "nx"], "deeper": [Vector3i(3, 0, 0), "px"]}},
-	"root": {"title": "The root room", "look": SOIL, "earth": true,
+	"root": {"title": "The root room", "hue": Color("4fd35a"), "look": SOIL, "earth": true,
 		"cells": [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(1, 0, 1), Vector3i(2, 0, 1)],
 		"doors": {"up": [Vector3i(0, 0, 0), "nx"], "hole": [Vector3i(2, 0, 1), "ny"]}},
-	"sky": {"title": "Out of the sky", "look": HIGH, "trees": ["pine"], "brush": ["pine"], "feature": "leaves",
+	"sky": {"title": "Out of the sky", "hue": Color("ff9a2e"), "look": HIGH, "trees": ["pine"], "brush": ["pine"], "feature": "leaves",
 		"cells": [Vector3i(0, 0, 0), Vector3i(0, 1, 0), Vector3i(0, 2, 0), Vector3i(1, 0, 0)],
 		"doors": {"fall": [Vector3i(0, 2, 0), "py"], "trail": [Vector3i(1, 0, 0), "px"]}},
 }
@@ -64,9 +64,9 @@ func setup(g: Node3D) -> void:
 	name = "BlockWoods"
 	position = Vector3(0, -900, 0)
 	super.setup(g)
-	_corner_button("🧊", 1, func() -> void:
+	_corner_button("🧊", 1, func() -> void: fade(func() -> void:
 		_grid_on = not _grid_on
-		_outline())
+		_outline(), 0.12, 0.25))
 
 
 func start_habitat() -> String:
@@ -223,10 +223,6 @@ func ground_under(from: Vector3, dir: Vector3) -> Vector3:
 
 
 # ------------------------------------------------------------------ the pieces, drawn (🧊)
-const HUES := {"trailhead": Color("b86bff"), "oaks": Color("ff9a2e"), "ferns": Color("4fd35a"), "clearing": Color("ffd93b"), "pond": Color("4a78ff"),
-	"burrow": Color("2fd3e6"), "root": Color("4fd35a"), "sky": Color("ff9a2e")}
-
-
 func _outline() -> void:
 	if _grid != null:
 		_grid.queue_free()
@@ -247,7 +243,7 @@ func _outline() -> void:
 				var fr := T4DFrame.of_face(c, f, BlockRoom.CELL)
 				var e := BlockRoom.CELL * 0.5
 				for k: Array in [[Vector3(-e, -e, -0.05), Vector3(e, -e, -0.05)], [Vector3(e, -e, -0.05), Vector3(e, e, -0.05)], [Vector3(e, e, -0.05), Vector3(-e, e, -0.05)], [Vector3(-e, e, -0.05), Vector3(-e, -e, -0.05)]]:
-					TreeFactory.add_limb(st, fr * (k[0] as Vector3), fr * (k[1] as Vector3), 0.06, 0.06, HUES[h])
-		var n := HabitatArt.finish(st, HabitatArt.glowing(HUES[h]))
+					TreeFactory.add_limb(st, fr * (k[0] as Vector3), fr * (k[1] as Vector3), 0.06, 0.06, ROOMS[h]["hue"])
+		var n := HabitatArt.finish(st, HabitatArt.glowing(Color.WHITE))
 		_grid.add_child(n)
 		n.global_position = world.node_of(h).global_position
