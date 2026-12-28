@@ -63,6 +63,8 @@ func prepare(first := "") -> void:
 
 func _build(habitat: String) -> void:
 	if _resident.has(habitat):
+		while not is_ready_for(habitat):                 # it's being built already
+			await built
 		return
 	var used := {}
 	for r: Dictionary in _resident.values():
@@ -103,13 +105,15 @@ func map_of(edge: Dictionary) -> Transform3D:
 	return T4DFrame.between(socket_frame(edge["from"], edge["from_socket"]), socket_frame(edge["to"], edge["to_socket"]))
 
 
-## Through an opening of the active habitat to what's on the other side: {habitat, socket, map}, or {}. The way you came
-## in counts even if you can't go back through it.
-func beyond(socket_id: String) -> Dictionary:
-	var e := graph.edge(active, socket_id)
+## Through an opening (of the active habitat, unless you say) to what's on the other side: {habitat, socket, map}, or {}.
+## The way you came in counts even if you can't go back through it.
+func beyond(socket_id: String, habitat := "") -> Dictionary:
+	if habitat == "":
+		habitat = active
+	var e := graph.edge(habitat, socket_id)
 	if not e.is_empty() and is_ready_for(e["to"]):
 		return {"habitat": e["to"], "socket": e["to_socket"], "map": map_of(e)}
-	if not came.is_empty() and came["edge"]["to"] == active and came["edge"]["to_socket"] == socket_id and is_ready_for(came["edge"]["from"]):
+	if not came.is_empty() and came["edge"]["to"] == habitat and came["edge"]["to_socket"] == socket_id and is_ready_for(came["edge"]["from"]):
 		return {"habitat": came["edge"]["from"], "socket": came["edge"]["from_socket"], "map": map_of(came["edge"]).affine_inverse()}
 	return {}
 

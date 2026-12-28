@@ -72,13 +72,7 @@ func problems(sockets: Array) -> PackedStringArray:
 
 ## Is there room at p for something `margin` across in every direction? In line with an opening counts, right through it.
 func is_free(p: Vector3, margin: float, sockets: Array = []) -> bool:
-	var ok := true
-	for i in range(8):
-		var corner := p + Vector3(margin if i & 1 else -margin, margin if i & 2 else -margin, margin if i & 4 else -margin)
-		if not has(cell_of(corner)):
-			ok = false
-			break
-	if ok:
+	if _fits(p, margin):
 		return true
 	for s: T4DSocket in sockets:
 		if s.in_line(p, margin, margin * 1.5):
@@ -86,8 +80,19 @@ func is_free(p: Vector3, margin: float, sockets: Array = []) -> bool:
 	return false
 
 
+func _fits(p: Vector3, margin: float) -> bool:
+	for i in range(8):
+		if not has(cell_of(p + Vector3(margin if i & 1 else -margin, margin if i & 2 else -margin, margin if i & 4 else -margin))):
+			return false
+	return true
+
+
 ## How far from a toward b you get before leaving the space (0..1).
 func reach(a: Vector3, b: Vector3, margin: float, sockets: Array = [], step := 0.12) -> float:
+	var m := Vector3.ONE * margin
+	var c := cell_of(a - m)
+	if has(c) and c == cell_of(a + m) and c == cell_of(b - m) and c == cell_of(b + m):
+		return 1.0                                       # all in one cell: nothing can be in the way
 	var n := maxi(1, int(ceil(a.distance_to(b) / step)))
 	for k in range(1, n + 1):
 		if not is_free(a.lerp(b, float(k) / n), margin, sockets):

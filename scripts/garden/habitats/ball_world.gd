@@ -35,7 +35,7 @@ static func socket_of(id: String, m: Transform3D) -> T4DSocket:
 	return T4DSocket.at(id, m * Transform3D(Basis.IDENTITY, Vector3(0, BORE * 0.5, TUBE)), Vector2(BORE, BORE))
 
 
-func build(id: String, spec: Dictionary, beyond: Dictionary) -> void:
+func build(id: String, spec: Dictionary) -> void:
 	name = "Ball_" + id
 	title = spec["title"]
 	air = HabitatArt.air(spec["look"])
@@ -44,9 +44,10 @@ func build(id: String, spec: Dictionary, beyond: Dictionary) -> void:
 	_tilt = Basis.from_euler(Vector3(0.5, 0.35, 0.6) + Vector3(_rng.randf(), _rng.randf(), _rng.randf()) * 0.2)
 	for m: String in spec["mouths"]:
 		mouths[m] = mouth(spec["mouths"][m][0], spec["mouths"][m][1])
-	_land(spec["lands"])
+	await _land(spec["lands"])
 	for m: String in mouths:
-		_tube(mouths[m], spec["mouths"][m][2], beyond[m])
+		await _pause()
+		_tube(mouths[m], spec["mouths"][m][2])
 	await _plant(spec)
 	var sun := OmniLight3D.new()
 	sun.light_color = spec["look"].get("sunlight", Color("ffe6bc"))
@@ -55,16 +56,18 @@ func build(id: String, spec: Dictionary, beyond: Dictionary) -> void:
 	sun.omni_attenuation = 0.35
 	add_child(sun)
 	for k in range(3):
-		var s := MeshInstance3D.new()
-		s.mesh = GardenProps.blob(Vector3.ONE * [0.55, 0.8, 1.15][k], {"exponent": 2.0})
 		var glow := StandardMaterial3D.new()
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		glow.disable_fog = true
 		glow.albedo_color = Color(Color("fff4cf"), [1.0, 0.3, 0.14][k])
 		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if k > 0 else BaseMaterial3D.TRANSPARENCY_DISABLED
-		s.material_override = glow
-		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(s)
+		var shell := GardenProps.blob(Vector3.ONE * [0.55, 0.8, 1.15][k], {"exponent": 2.0})
+		GardenProps.part(self, shell, glow, Vector3.ZERO, Vector3.ZERO, 0.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	HabitatArt.out_of_the_sun(self)
+
+
+func _pause() -> void:                                  # (not in the tree yet)
+	await Slicer.tick(Engine.get_main_loop().root)
 
 
 # ------------------------------------------------------------------ where things are
@@ -81,10 +84,10 @@ func on_ground(dir: Vector3) -> Vector3:
 
 
 ## In which tube is p (ball space), at least `from` along it? "" for none.
-func tube_at(p: Vector3, from := 0.0, wide := BORE * 0.5) -> String:
+func tube_at(p: Vector3, from := 0.0) -> String:
 	for id: String in mouths:
 		var q: Vector3 = (mouths[id] as Transform3D).affine_inverse() * p
-		if q.z >= from and absf(q.x) <= wide and q.y > -0.8 and q.y < BORE + 0.4:
+		if q.z >= from and absf(q.x) <= BORE * 0.5 and q.y > -0.8 and q.y < BORE + 0.4:
 			return id
 	return ""
 
@@ -99,10 +102,6 @@ func under_tube(dir: Vector3, by := 0.5) -> bool:
 
 
 # ------------------------------------------------------------------ the land
-func _dir(face: int, u: float, v: float) -> Vector3:
-	return _tilt * _on_cube(face, u, v)
-
-
 static func _on_cube(face: int, u: float, v: float) -> Vector3:
 	var a := tan((u * 2.0 - 1.0) * PI * 0.25)                 # (even-sized cells, not big ones in the middle)
 	var b := tan((v * 2.0 - 1.0) * PI * 0.25)
@@ -119,7 +118,15 @@ func _land(lands: Array) -> void:
 	var st := HabitatArt.begin()
 	var seam := HabitatArt.begin()
 	const SUB := 3
+	const N := GRID * SUB
 	for face in range(6):
+		var dirs: PackedVector3Array = []                # every corner on this face, and the ground there
+		var land: PackedVector3Array = []
+		for j in range(N + 1):
+			await _pause()
+			for i in range(N + 1):
+				dirs.append(_tilt * _on_cube(face, float(i) / N, float(j) / N))
+				land.append(on_ground(dirs[-1]))
 		var of := {}                                     # cell -> which piece
 		for bx in range(GRID / 4):
 			for by in range(GRID / 4):
@@ -135,21 +142,19 @@ func _land(lands: Array) -> void:
 			if not tint.has(id):
 				tint[id] = (lands[_rng.randi() % lands.size()] as Color).darkened(_rng.randf() * 0.1)
 		for c: Vector2i in of:
+			await _pause()
+			var first := (c.y * (N + 1) + c.x) * SUB     # its first corner
 			for i in range(SUB):
 				for j in range(SUB):
-					var q := []
-					for k: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
-						q.append(_dir(face, (c.x + (i + k.x) / SUB) / GRID, (c.y + (j + k.y) / SUB) / GRID))
-					var mid: Vector3 = ((q[0] as Vector3) + q[1] + q[2] + q[3]).normalized()
+					var q := first + j * (N + 1) + i
+					var mid := (dirs[q] + dirs[q + 1] + dirs[q + N + 2] + dirs[q + N + 1]).normalized()
 					var col: Color = (tint[of[c]] as Color).darkened(0.1 * absf(sin(mid.x * 17.0) * sin(mid.z * 15.0 + mid.y * 9.0)))
-					HabitatArt.quad(st, on_ground(q[0]), on_ground(q[1]), on_ground(q[2]), on_ground(q[3]), col, col, col, col)
-			for side: Array in [[Vector2i(1, 0), Vector2(1, 0), Vector2(1, 1)], [Vector2i(0, 1), Vector2(0, 1), Vector2(1, 1)]]:
-				var edge: bool = not of.has(c + side[0])
-				if edge or of[c + side[0]] != of[c]:         # where two pieces meet
+					HabitatArt.flat(st, land[q], land[q + 1], land[q + N + 2], land[q + N + 1], col)
+			for side: Array in [[Vector2i(1, 0), SUB, N + 1], [Vector2i(0, 1), SUB * (N + 1), 1]]:   # [next cell, to that edge, along it]
+				if of.get(c + side[0], "") != of[c]:         # where two pieces meet
 					for i in range(SUB):
-						var a: Vector2 = (side[1] as Vector2).lerp(side[2], float(i) / SUB)
-						var b: Vector2 = (side[1] as Vector2).lerp(side[2], float(i + 1) / SUB)
-						_seam(seam, _dir(face, (c.x + a.x) / GRID, (c.y + a.y) / GRID), _dir(face, (c.x + b.x) / GRID, (c.y + b.y) / GRID))
+						var q: int = first + side[1] + i * side[2]
+						_seam(seam, dirs[q], dirs[q + side[2]])
 	var holed := ShaderMaterial.new()
 	holed.shader = preload("res://shaders/ball_land.gdshader")
 	holed.set_shader_parameter("radius", BORE * 0.5)
@@ -157,10 +162,10 @@ func _land(lands: Array) -> void:
 	var holes: Array = mouths.values()
 	holed.set_shader_parameter("hole_a", Projection((holes[0] as Transform3D).affine_inverse()))
 	holed.set_shader_parameter("hole_b", Projection((holes[-1] as Transform3D).affine_inverse()))
-	var ground := HabitatArt.finish(st, holed, HabitatArt.EARTH_LAYER)
+	var ground := HabitatArt.finish(st, holed)
 	ground.name = "Land"
 	add_child(ground)
-	add_child(HabitatArt.finish(seam, holed, HabitatArt.EARTH_LAYER))
+	add_child(HabitatArt.finish(seam, holed))
 
 
 func _seam(st: SurfaceTool, a: Vector3, b: Vector3) -> void:
@@ -170,12 +175,11 @@ func _seam(st: SurfaceTool, a: Vector3, b: Vector3) -> void:
 	var up := []
 	for p: Vector3 in pts:
 		up.append(on_ground(p.normalized()) * (1.0 - 0.025 / R))
-	HabitatArt.quad(st, up[0], up[1], up[2], up[3], col, col, col, col)
-	HabitatArt.quad(st, up[3], up[2], up[1], up[0], col, col, col, col)
+	HabitatArt.flat(st, up[0], up[1], up[2], up[3], col, true)
 
 
 # ------------------------------------------------------------------ a tube
-func _tube(m: Transform3D, hue: Color, beyond: Color) -> void:
+func _tube(m: Transform3D, hue: Color) -> void:
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(hue.lightened(0.5), 0.16)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -188,7 +192,7 @@ func _tube(m: Transform3D, hue: Color, beyond: Color) -> void:
 		var a := k * TAU / 20.0
 		return m * Vector3(cos(a) * rad, maxf(r + sin(a) * rad, -0.02), z)
 	for k in range(20):
-		HabitatArt.quad(pipe, ring.call(LIP, k, r), ring.call(LIP, k + 1, r), ring.call(TUBE, k + 1, r), ring.call(TUBE, k, r), Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE)
+		HabitatArt.flat(pipe, ring.call(LIP, k, r), ring.call(LIP, k + 1, r), ring.call(TUBE, k + 1, r), ring.call(TUBE, k, r), Color.WHITE)
 		TreeFactory.add_limb(hoops, ring.call(LIP, k, r + 0.12), ring.call(LIP, k + 1.25, r + 0.12), 0.24, 0.24, hue)
 		for h in range(1, 5):
 			TreeFactory.add_limb(hoops, ring.call(LIP + h * 2.2, k, r), ring.call(LIP + h * 2.2, k + 1.1, r), 0.05, 0.05, hue.lightened(0.35))
@@ -197,22 +201,16 @@ func _tube(m: Transform3D, hue: Color, beyond: Color) -> void:
 		var a1: Vector3 = ring.call(TUBE - 0.03, k + 1, r - 0.12)
 		var b0: Vector3 = m * (Vector3(cos(k * TAU / 20.0), sin(k * TAU / 20.0), 0) * r * 1.6 + Vector3(0, r, TUBE - 0.03))
 		var b1: Vector3 = m * (Vector3(cos((k + 1) * TAU / 20.0), sin((k + 1) * TAU / 20.0), 0) * r * 1.6 + Vector3(0, r, TUBE - 0.03))
-		HabitatArt.quad(hoops, a0, a1, b1, b0, hue, hue, hue, hue)
-		HabitatArt.quad(hoops, b0, b1, a1, a0, hue, hue, hue, hue)
+		HabitatArt.flat(hoops, a0, a1, b1, b0, hue, true)
 	var floor_ := Color("a98a62")
 	for k in range(12):                                  # boards to walk on
 		var z0 := LIP - 0.5 + k * (TUBE - LIP + 0.5) / 12.0
 		var z1 := z0 + (TUBE - LIP + 0.5) / 12.0 - 0.06
 		var w := 1.25
 		var c := floor_.darkened(0.08 * (k % 3))
-		HabitatArt.quad(hoops, m * Vector3(w, 0.0, z0), m * Vector3(-w, 0.0, z0), m * Vector3(-w, 0.0, z1), m * Vector3(w, 0.0, z1), c, c, c, c)
-		HabitatArt.quad(hoops, m * Vector3(w, 0.0, z1), m * Vector3(-w, 0.0, z1), m * Vector3(-w, 0.0, z0), m * Vector3(w, 0.0, z0), c, c, c, c)
-	var solid := HabitatArt.finish(hoops, HabitatArt.painted(), HabitatArt.EARTH_LAYER)
-	add_child(solid)
-	add_child(HabitatArt.finish(pipe, glass, HabitatArt.EARTH_LAYER))
-	var still := T4DPortalView.still(Vector2(BORE, BORE), beyond)
-	still.transform = T4DPortalView.facing_in(m * Transform3D(Basis.IDENTITY, Vector3(0, r, TUBE)))
-	add_child(still)
+		HabitatArt.flat(hoops, m * Vector3(w, 0.0, z0), m * Vector3(-w, 0.0, z0), m * Vector3(-w, 0.0, z1), m * Vector3(w, 0.0, z1), c, true)
+	add_child(HabitatArt.finish(hoops, HabitatArt.painted()))
+	add_child(HabitatArt.finish(pipe, glass))
 
 
 # ------------------------------------------------------------------ the planting
@@ -227,12 +225,10 @@ func _plant(spec: Dictionary) -> void:
 	var trunk := HabitatArt.begin()
 	var leaves := {}
 	var things := HabitatArt.begin()
-	var host: Node = Engine.get_main_loop().root
-	var caps := [Color("c8452e"), Color("d99a3a"), Color("b9694a")]
 	var trees: Array = spec["trees"]
 	var brush: Array = spec["brush"]
 	for k in range(210):
-		await Slicer.tick(host)
+		await _pause()
 		var y := 1.0 - 2.0 * (k + 0.5) / 210.0               # spread evenly, then nudged
 		var a := k * 2.39996 + _rng.randf_range(-0.25, 0.25)
 		var dir := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
@@ -252,13 +248,13 @@ func _plant(spec: Dictionary) -> void:
 			rock.transform = standing(dir, 0.0)
 			add_child(rock)
 			var size := _rng.randf_range(0.5, 1.0)
-			HabitatArt.rock(rock, Vector3.ZERO, size, _rng.randi() % 60, Color("8d9088"), HabitatArt.EARTH_LAYER)
+			HabitatArt.rock(rock, Vector3.ZERO, size, _rng.randi() % 60, Color("8d9088"))
 			stones.append([on_ground(dir), size * 0.5])
 		else:
-			HabitatArt.mushroom(things, on_ground(dir), _rng.randf_range(0.25, 0.5), caps[_rng.randi() % caps.size()], -dir)
-	var t := HabitatArt.finish(trunk, HabitatArt.bark(), HabitatArt.EARTH_LAYER)
-	add_child(t)
-	add_child(HabitatArt.finish(things, HabitatArt.painted(), HabitatArt.EARTH_LAYER))
-	for n in TreeFactory.leaf_nodes(leaves):
-		(n as MultiMeshInstance3D).layers = HabitatArt.EARTH_LAYER
-		add_child(n)
+			HabitatArt.mushroom(things, on_ground(dir), _rng.randf_range(0.25, 0.5), HabitatArt.CAPS[_rng.randi() % HabitatArt.CAPS.size()], -dir)
+	add_child(HabitatArt.finish(trunk, HabitatArt.bark()))
+	add_child(HabitatArt.finish(things, HabitatArt.painted()))
+	for sheet in leaves:
+		await _pause()
+		for n in TreeFactory.leaf_nodes({sheet: leaves[sheet]}):
+			add_child(n)

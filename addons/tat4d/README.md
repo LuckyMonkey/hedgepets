@@ -17,9 +17,9 @@ Rules a host has to keep:
 
 - Call `travel(was, now)` with the middle of the body, after moving it; if it returns something, move the body, its
   velocity, its goal and its camera by `map`.
-- The traveller changes habitat 0.8 m past an opening. Until the camera has gone through too, draw from where the camera
+- The traveller changes habitat a little way past an opening (`T4DWorld.COMMIT`). Until the camera has gone through too, draw from where the camera
   is (`beyond()` gives the way back).
-- Put nothing within about 2 m outside an opening: the view is drawn that far back, so that whoever is part way through
-  is drawn in front of it.
+- Put nothing within `T4DPortalView.CLEAR` outside an opening: the view is drawn a little way back, so that whoever is part
+  way through is in front of it, and anything else there would be too.
 
 Check: `tools/checks/tat4d_check.gd` (no game, a second or two).

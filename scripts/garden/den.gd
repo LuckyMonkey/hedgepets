@@ -21,7 +21,7 @@ var _moved := false
 var _t := 0.0
 var _fireflies: Array = []
 
-## The two old tunnels in the far wall, and where they go (scripts/garden/habitats/). Built on the first visit, like this.
+## The two old tunnels in the far wall, and where they go (scripts/garden/habitats/). Made on the first visit (way_to).
 const TUNNELS := {"blocks": [0.62, preload("res://scripts/garden/habitats/block_woods.gd")], "ball": [2.52, preload("res://scripts/garden/habitats/ball_woods.gd")]}
 var places := {}                     # "blocks" -> the block woods, "ball" -> the ball woods
 var _mouths := {}                    # the same keys -> the middle of its mouth, in the den
@@ -40,14 +40,19 @@ func setup(g: Node3D) -> void:
 	name = "Den"
 	position = Vector3(0, DEPTH, 0)
 	super.setup(g)
-	for id: String in TUNNELS:
-		var place: Elsewhere = TUNNELS[id][1].new()
-		g.add_child(place)
-		place.setup(g)
-		places[id] = place
 	var begin: String = g.start_place()                  # development: -- --start=blocks, or ball
-	if places.has(begin):
-		g.built.connect(func() -> void: places[begin].enter(), CONNECT_ONE_SHOT)
+	if TUNNELS.has(begin):
+		g.built.connect(func() -> void: way_to(begin).enter(), CONNECT_ONE_SHOT)
+
+
+## The place at the end of a tunnel, made the first time anyone wants it.
+func way_to(id: String) -> Elsewhere:
+	if not places.has(id):
+		var place: Elsewhere = TUNNELS[id][1].new()
+		garden.add_child(place)
+		place.setup(garden)
+		places[id] = place
+	return places[id]
 
 
 func _arrive() -> void:
@@ -181,7 +186,7 @@ func _build() -> void:
 	spill.omni_range = 6.0
 	spill.position = Vector3(0, 1.2, -ROOM + 1.0)
 	add_child(spill)
-	for id: String in places:                            # the tunnels: a dark mouth with roots round it
+	for id: String in TUNNELS:                           # the tunnels: a dark mouth with roots round it
 		var a: float = -TUNNELS[id][0]
 		var out := Vector3(cos(a), 0, sin(a))
 		var dark := StandardMaterial3D.new()
@@ -281,7 +286,7 @@ func _tap(at: Vector2) -> void:
 	for id: String in _mouths:
 		var mouth := to_global(_mouths[id])
 		if not cam.is_position_behind(mouth) and cam.unproject_position(mouth).distance_to(at) < 130.0:
-			leave_for(places[id])
+			leave_for(way_to(id))
 			return
 	for s in _sleepers:
 		var node: HedgePetNode = s["node"]

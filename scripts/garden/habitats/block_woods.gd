@@ -8,7 +8,6 @@ extends HabitatPlace
 
 const GRAVITY := 9.8
 const FALL_MAX := 9.0                    # a small leafy animal doesn't fall fast
-const GIRTH := 0.4
 
 const DAY := {"top": Color("4f94c4"), "low": Color("cfe0d2"), "trees": Color("3f6350"), "shade": Color("7f9aa0"), "ground": Color("6f8a3e"), "haze": 0.012}
 const GOLD := {"top": Color("6aa2c0"), "low": Color("f0d9a4"), "trees": Color("8a6a34"), "shade": Color("a08a68"), "ground": Color("9a8238"), "haze": 0.014, "turn": 2.0}
@@ -83,29 +82,22 @@ func make_graph() -> T4DGraph:
 			sockets.append(T4DSocket.on_face(d, at[0], at[1], BlockRoom.CELL, BlockRoom.DOOR,
 				Vector2(0, (BlockRoom.DOOR.y - BlockRoom.CELL) * 0.5) if level else Vector2.ZERO, "walk" if level else "fall"))
 		for wrong in g.add(id, T4DShape.make(ROOMS[id]["cells"], BlockRoom.CELL), sockets):
-			push_error("block woods: %s: %s" % [id, wrong])
+			_report("%s: %s" % [id, wrong])
 	for j: Array in JOINS:
-		var wrong := g.join_both(j[0], j[1], j[2], j[3])
-		if wrong != "":
-			push_error("block woods: " + wrong)
+		_report(g.join_both(j[0], j[1], j[2], j[3]))
 	for j: Array in FALLS:
-		var wrong := g.join(j[0], j[1], j[2], j[3])
-		if wrong != "":
-			push_error("block woods: " + wrong)
+		_report(g.join(j[0], j[1], j[2], j[3]))
 	return g
 
 
+func look_of(id: String) -> Dictionary:
+	return ROOMS[id]["look"]
+
+
 func make_habitat(id: String) -> Node3D:
-	var room := BlockRoom.new()
-	var spec: Dictionary = (ROOMS[id] as Dictionary).duplicate()
-	var beyond := {}
-	for s: T4DSocket in world.graph.sockets_of(id):
-		var e := world.graph.edge(id, s.id)
-		if not e.is_empty():
-			beyond[s.id] = ROOMS[e["to"]]["look"]["low"]
-	spec["beyond"] = beyond
-	await room.build(id, spec, world.graph.habitats[id]["shape"], world.graph.sockets_of(id), func(s: String) -> bool: return beyond.has(s))
-	return room
+	var made := BlockRoom.new()
+	await made.build(id, ROOMS[id], world.graph.habitats[id]["shape"], world.graph.sockets_of(id))
+	return made
 
 
 func whole() -> Array:
@@ -121,16 +113,13 @@ func room() -> BlockRoom:
 
 func place_pet() -> void:
 	put(12.0, 5.0, -PI * 0.5)                             # facing the oaks
-	_outline()
 
 
 ## Stand at x, z in the habitat you're in, facing `facing`.
 func put(x: float, z: float, facing: float) -> void:
 	at = room().to_global(Vector3(x, room().floor_at(Vector2(x, z)), z))
-	vel = Vector3.ZERO
-	goal = Vector3.INF
-	yaw = facing
-	_heading_now = facing
+	_was_pitch = INF
+	_face(facing)
 
 
 func _on_entered(habitat: String, from: String) -> void:
@@ -140,7 +129,7 @@ func _on_entered(habitat: String, from: String) -> void:
 
 func approach(socket_id: String) -> void:
 	var f := world.graph.socket(world.active, socket_id).frame
-	var out := f.basis.z if absf(f.basis.z.y) < 0.5 else Vector3.RIGHT
+	var out := f.basis.z if world.graph.socket(world.active, socket_id).kind == "walk" else Vector3.RIGHT
 	var p := f.origin - out * 3.4
 	put(p.x, p.z, atan2(-out.x, -out.z))
 
@@ -181,7 +170,8 @@ func move(wish: Vector3, speed: float, delta: float) -> void:
 		vel.z = (to.z - p.z) / delta
 	var here := Vector2(to.x, to.z)
 	var ground := r.floor_at(here)
-	if r.over_hole(here) and world.is_passable("hole"):
+	var hole := r.hole_at(here)
+	if hole != "" and world.is_passable(hole):
 		ground = -INF
 	if p.y > ground + 0.35 or ground == -INF:
 		vel.y = maxf(vel.y - GRAVITY * delta, -FALL_MAX)
@@ -227,7 +217,7 @@ func _outline() -> void:
 	if _grid != null:
 		_grid.queue_free()
 		_grid = null
-	if not _grid_on or world == null or room() == null:
+	if not _grid_on:
 		return
 	_grid = Node3D.new()
 	add_child(_grid)
@@ -242,8 +232,9 @@ func _outline() -> void:
 					continue
 				var fr := T4DFrame.of_face(c, f, BlockRoom.CELL)
 				var e := BlockRoom.CELL * 0.5
-				for k: Array in [[Vector3(-e, -e, -0.05), Vector3(e, -e, -0.05)], [Vector3(e, -e, -0.05), Vector3(e, e, -0.05)], [Vector3(e, e, -0.05), Vector3(-e, e, -0.05)], [Vector3(-e, e, -0.05), Vector3(-e, -e, -0.05)]]:
-					TreeFactory.add_limb(st, fr * (k[0] as Vector3), fr * (k[1] as Vector3), 0.06, 0.06, ROOMS[h]["hue"])
-		var n := HabitatArt.finish(st, HabitatArt.glowing(Color.WHITE))
+				var q := [fr * Vector3(-e, -e, -0.05), fr * Vector3(e, -e, -0.05), fr * Vector3(e, e, -0.05), fr * Vector3(-e, e, -0.05)]
+				for k in range(4):
+					TreeFactory.add_limb(st, q[k], q[(k + 1) % 4], 0.06, 0.06, ROOMS[h]["hue"])
+		var n := HabitatArt.finish(st, HabitatArt.glowing())
 		_grid.add_child(n)
 		n.global_position = world.node_of(h).global_position

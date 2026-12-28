@@ -64,7 +64,7 @@ func _run() -> void:
 	var mid := root.get_visible_rect().size * Vector2(0.5, 0.45)
 	for round_ in range(2):                              # before any visit, and after both
 		for id: String in LOOPS:
-			var place: Node3D = garden.den.places[id]
+			var place: Node3D = garden.den.way_to(id)
 			var yaw: float = place.yaw
 			await _tap(mid)
 			await _drag(mid, Vector2(150, 20))
@@ -86,7 +86,6 @@ func _run() -> void:
 					waited += 1
 					await process_frame
 				place.approach(s)
-				place._dist_now = place.dist
 				await _frames(3)
 				await _tap(place.cam.unproject_position(world.socket_frame(h, s).origin))
 				waited = 0

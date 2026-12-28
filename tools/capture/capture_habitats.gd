@@ -37,7 +37,7 @@ func _run() -> void:
 			root.get_texture().get_image().save_png("%s/den_%s.png" % [dir, yaw])
 		quit(0)
 		return
-	var place: Node = garden.den.places[which]
+	var place: Node = garden.den.way_to(which)
 	var t0 := Time.get_ticks_msec()
 	await place.enter()
 	print("entered in %d ms" % (Time.get_ticks_msec() - t0))
@@ -54,17 +54,17 @@ func _run() -> void:
 			await place.world.prepare()
 		place.put(float(a[1]), float(a[2]), deg_to_rad(float(a[3])))
 		place.pitch = deg_to_rad(float(a[4]))
-		place._dist_now = place.dist
 		place._title.text = place.world.node_of(a[0]).title
-		place.from_outside = a.size() > 5 and a[5] == "out"
+		var extra := a[5] if a.size() > 5 else ""
+		place.from_outside = extra == "out"
 		if which == "blocks":
-			place._grid_on = a.size() > 5 and a[5] == "grid"
+			place._grid_on = extra == "grid"
 			place._outline()
 		for k in range(12):
 			await process_frame
 		await _save(place, dir, n, a[0])
-		if a.size() > 5 and float(a[5]) > 0.0:
-			for k in range(int(float(a[5]) * 2.0)):
+		if float(extra) > 0.0:
+			for k in range(int(float(extra) * 2.0)):
 				for j in range(15):
 					place.goal = place.at + Vector3(-sin(place.yaw), 0, -cos(place.yaw)) * 3.0
 					place._since_look = 0.0

@@ -6,7 +6,7 @@ render_mode unshaded, cull_back, fog_disabled, shadows_disabled;
 uniform sampler2D view : source_color, filter_linear, repeat_disable;
 uniform vec3 mist : source_color = vec3(0.6, 0.7, 0.75);
 uniform float live = 0.0;
-uniform float push = 1.7;
+uniform float push;                      // T4DPortalView.PUSH
 
 void vertex() {
 	vec4 eye = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);

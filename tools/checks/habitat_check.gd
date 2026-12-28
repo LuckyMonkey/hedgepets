@@ -43,14 +43,14 @@ func _run() -> void:
 
 func _visit(id: String) -> void:
 	var den: Node3D = garden.den
-	var place: Node3D = den.places[id]
+	var place: Node3D = den.way_to(id)
 	var pet: Node3D = garden.node_for(garden.roster[0])
 	await _frames(240)                                   # (it grows in when the garden opens)
 	var size := pet.scale
 	await den.enter()
 	await _frames(30)
 	_want(den.inside, "%s: couldn't get into the den" % id)
-	var other: Node3D = den.places["ball" if id == "blocks" else "blocks"]
+	var other: Node3D = den.way_to("ball" if id == "blocks" else "blocks")
 	var other_mouth: Vector2 = den.cam.unproject_position(den.to_global(den._mouths["ball" if id == "blocks" else "blocks"]))
 	den._tap(den.cam.unproject_position(den.to_global(den._mouths[id])))
 	den._tap(other_mouth)                                # a second tap on the way down changes nothing
@@ -83,7 +83,6 @@ func _visit(id: String) -> void:
 			for k in range(8):
 				await world.prepare()
 			place.approach(s.id)
-			place._dist_now = place.dist
 			await _frames(3)
 			var before := world.crossings
 			var f := world.socket_frame(h, s.id)

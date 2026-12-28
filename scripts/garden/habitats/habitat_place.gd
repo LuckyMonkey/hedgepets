@@ -8,12 +8,14 @@ extends Elsewhere
 ## Tap somewhere to walk there, drag to look around; or the arrow keys / WASD, and Shift to run.
 ##
 ## The camera can be in one habitat while the pet is already in the next. It stays behind, looking through the opening,
-## until it goes through itself, so there's no cut. (_place_camera, _look_through)
+## until it goes through itself, so there's no cut. (_place_camera, _show_views)
 
 const WALK := 2.7
 const RUN := 4.6
 const PIVOT := 0.8                       # the camera looks at this height over the pet
+const GIRTH := 0.4                       # half as wide as a pet
 const FAR := 90.0
+const GROW_US := 6000                    # building next door while you walk: at most this much of a frame
 const NOTE_AT := Vector2(90, 150)
 
 var world: T4DWorld
@@ -28,6 +30,7 @@ var cam_habitat := ""                    # where the camera is: the pet's habita
 var _dist_now := 4.4
 var _heading_now := 0.0
 var _views: Array[T4DPortalView] = []
+var _growing := false
 var _press := Vector2.INF
 var _moved := false
 var _since_look := 9.0
@@ -49,11 +52,16 @@ func make_habitat(_id: String) -> Node3D:
 	return null
 
 
+## What a habitat looks like (HabitatArt.air).
+func look_of(_id: String) -> Dictionary:
+	return {}
+
+
 func start_habitat() -> String:
 	return ""
 
 
-## Put the pet at the start: set `at` and `yaw`.
+## Put the pet at the start: set `at`, and _face() it somewhere.
 func place_pet() -> void:
 	pass
 
@@ -87,10 +95,6 @@ func muffle() -> Vector2:
 	return Vector2(2400.0, -10.0)                        # the garden's birds, a long way up
 
 
-func hint() -> String:
-	return "Tap to walk there. Drag to look around."
-
-
 # ------------------------------------------------------------------ building
 func setup(g: Node3D) -> void:
 	super.setup(g)
@@ -118,6 +122,12 @@ func _step_outside(out: bool) -> void:
 	fade(func() -> void: from_outside = out, 0.18, 0.3)
 
 
+## Joins that can't be made are said out loud, and left out.
+func _report(wrong: String) -> void:
+	if wrong != "":
+		push_error("%s: %s" % [title_text(), wrong])
+
+
 func _corner_button(text: String, row: int, pressed: Callable) -> void:
 	var b := Button.new()
 	b.text = text
@@ -137,7 +147,7 @@ func _build_world() -> void:
 	world = T4DWorld.new()
 	world.name = "Habitats"
 	world.graph = make_graph()
-	world.builder = make_habitat
+	world.builder = _make
 	add_child(world)
 	world.entered.connect(_on_entered)
 	_sun = HabitatArt.sun_light()
@@ -146,6 +156,44 @@ func _build_world() -> void:
 		var v := T4DPortalView.new()
 		add_child(v)
 		_views.append(v)
+
+
+## A habitat, and in each of its openings the colour of the air beyond (for when no view is on it).
+func _make(id: String) -> Node3D:
+	var n: Node3D = await make_habitat(id)
+	for s: T4DSocket in world.graph.sockets_of(id):
+		var e := world.graph.edge(id, s.id)
+		if not e.is_empty():
+			var still := T4DPortalView.still(s.size, look_of(e["to"])["low"])
+			still.transform = T4DPortalView.facing_in(s.frame)
+			n.add_child(still)
+	return n
+
+
+## Next door is built while you walk, a little each frame, beginning behind the opening you're nearest to.
+func _grow_next() -> void:
+	if _growing or world.graph.neighbours(world.active).all(world.is_ready_for):
+		return
+	_growing = true
+	var first := ""
+	var near := INF
+	for s: T4DSocket in world.graph.sockets_of(world.active):
+		var e := world.graph.edge(world.active, s.id)
+		var d := world.socket_frame(world.active, s.id).origin.distance_to(at)
+		if not e.is_empty() and d < near and not world.is_ready_for(e["to"]):
+			near = d
+			first = e["to"]
+	Slicer.active = true
+	Slicer.budget_us = GROW_US
+	await world.prepare(first)
+	if Slicer.budget_us == GROW_US:                      # (somewhere else may be building by now, and slicing too)
+		Slicer.active = false
+	_growing = false
+
+
+func quality_tier_changed(_tier: String) -> void:
+	if _sun != null:
+		_sun.shadow_enabled = false                      # (the high tier gives every sun shadows)
 
 
 func _build_first() -> void:
@@ -165,30 +213,24 @@ func _arrive() -> void:
 	pet.look_point = Vector3.INF
 	if world.active != start_habitat():
 		await world.open(start_habitat())
-	cam_habitat = world.active
-	vel = Vector3.ZERO
-	goal = Vector3.INF
 	from_outside = false
 	pitch = -0.3
 	place_pet()
-	_heading_now = yaw
-	_dist_now = dist
-	_title.text = world.node_of(world.active).get("title")
-	Telemetry.event("habitat", {"place": name, "to": world.active})
+	_on_entered(world.active, "")
 	_pose_pet(0.0)
 	_place_camera(1.0)
 	if not _told:
 		_told = true
-		_note.text = hint()
+		_note.text = "Tap to walk there. Drag to look around."
 		Motion.slide_in(_note, NOTE_AT, Vector2(0, -18))
 		var t := Motion.channel(_note, "hold")
-		t.tween_interval(6.0)
-		t.tween_property(_note, "modulate:a", 0.0, Motion.SLOW)
+		t.tween_interval(Motion._d(6.0))
+		t.tween_property(_note, "modulate:a", 0.0, Motion._d(Motion.SLOW))
 
 
 func _depart() -> void:
 	for v in _views:
-		v.rest()
+		v.let_go()
 	goal = Vector3.INF
 	_press = Vector2.INF
 	pet.rotation = Vector3.ZERO
@@ -197,16 +239,26 @@ func _depart() -> void:
 
 ## Whoever's following you, or someone who lives here, or Gerald.
 func _pick_pet() -> HedgePetNode:
+	const ABOUT := ["roam", "peek", "away", "leave"]
 	for name: String in garden.game.following:
 		var n: HedgePetNode = garden.game.node_by_name(name)
-		if n != null and garden.pet_mode(n) in ["roam", "peek", "away", "leave"]:
+		if n != null and garden.pet_mode(n) in ABOUT:
 			return n
 	for p: CharacterArtProfile in garden.roster:
 		if garden.game.pet_state.get(p.pet_name, "") == "resident":
 			var n: HedgePetNode = garden.node_for(p)
-			if garden.pet_mode(n) in ["roam", "peek", "away", "leave"]:
+			if garden.pet_mode(n) in ABOUT:
 				return n
 	return garden.node_for(garden.roster[0])
+
+
+## Stand still, facing `facing`, with the camera behind.
+func _face(facing: float) -> void:
+	vel = Vector3.ZERO
+	goal = Vector3.INF
+	yaw = facing
+	_heading_now = facing
+	_dist_now = dist
 
 
 func _on_entered(habitat: String, _from: String) -> void:
@@ -231,7 +283,7 @@ func _process(delta: float) -> void:
 	else:
 		_place_camera(delta)
 	_show_views()
-	world.prepare()
+	_grow_next()
 
 
 ## Everything about the traveller that's a place or a direction goes through the opening with it.
@@ -243,10 +295,11 @@ func _carry(map: Transform3D) -> void:
 	var turned := atan2(map.basis.z.x, map.basis.z.z)
 	yaw += turned
 	_heading_now += turned
-	arrived_by(map)
+	carried()
 
 
-func arrived_by(_map: Transform3D) -> void:
+## The pet has just been carried into another habitat: `at` is there now.
+func carried() -> void:
 	pass
 
 
@@ -290,8 +343,7 @@ func _place_camera(delta: float) -> void:
 	var pose := Transform3D(turn, pivot + turn.z * maxf(_dist_now, 0.35))
 	cam_habitat = world.active
 	for s: T4DSocket in world.graph.sockets_of(world.active):      # the camera hasn't come through yet: it's still over there
-		var q := world.socket_frame(world.active, s.id).affine_inverse() * pose.origin
-		if q.z > -0.12 and absf(q.x) < s.size.x * 0.5 and absf(q.y) < s.size.y * 0.5:
+		if s.in_line(world.node_of(world.active).to_local(pose.origin), 0.0, 0.12):
 			var there := world.beyond(s.id)
 			if not there.is_empty():
 				pose = (there["map"] as Transform3D) * pose
@@ -323,7 +375,7 @@ func _in_view() -> Array:
 	var out := []
 	var inv := cam.global_transform.affine_inverse()
 	for s: T4DSocket in world.graph.sockets_of(cam_habitat):
-		var link := _link(s.id)
+		var link := world.beyond(s.id, cam_habitat)
 		if link.is_empty():
 			continue
 		var frame := world.socket_frame(cam_habitat, s.id)
@@ -343,39 +395,25 @@ func _in_view() -> Array:
 	return out
 
 
-## What's beyond an opening of the camera's habitat (which may not be the pet's).
-func _link(socket_id: String) -> Dictionary:
-	if cam_habitat == world.active:
-		return world.beyond(socket_id)
-	var e := world.graph.edge(cam_habitat, socket_id)
-	if e.is_empty() or not world.is_ready_for(e["to"]):
-		return {}
-	return {"habitat": e["to"], "map": world.map_of(e)}
-
-
 func _show_views() -> void:
-	var seen := _in_view()
-	var q := get_node_or_null("/root/Quality")
-	var low: bool = q != null and q.tier_name() == "low"
-	var most := 1 if low else _views.size()
-	var screen := get_viewport().get_visible_rect().size
-	if get_viewport() is Window:
-		screen = Vector2((get_viewport() as Window).size)
-	var share := 0.6 if low else 0.85
-	var wanted := seen.slice(0, most)
+	var low := Quality.tier_name() == "low"
+	var wanted := _in_view().slice(0, 1 if low else _views.size())
 	for v in _views:                                     # keep each view on the opening it's on, if it's still wanted
 		if not wanted.any(func(w: Dictionary) -> bool: return w["key"] == v.key):
 			v.rest()
 	for w: Dictionary in wanted:
-		var use: T4DPortalView = null
-		for v in _views:
-			if v.key == w["key"]:
-				use = v
-		for v in _views:
-			if use == null and v.key == "":
-				use = v
+		var use := _view_on(w["key"])
+		if use == null:
+			use = _view_on("")
 		use.key = w["key"]
-		use.show_through(cam, w["frame"], w["size"], w["map"], world.node_of(w["habitat"]).get("air"), Vector2i(maxi(64, int(screen.x * share)), maxi(64, int(screen.y * share))))
+		use.show_through(cam, w["frame"], w["size"], w["map"], world.node_of(w["habitat"]).get("air"), 0.6 if low else 0.85)
+
+
+func _view_on(key: String) -> T4DPortalView:
+	for v in _views:
+		if v.key == key:
+			return v
+	return null
 
 
 func live_views() -> int:

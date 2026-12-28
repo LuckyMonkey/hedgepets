@@ -21,6 +21,7 @@ habitat is (`make_graph`, `make_habitat`) and how you move in it (`move`, `camer
 - Everything is built by code from the game's trees, rocks and prop kit, with fixed seeds of its own. Nothing here is on
   `BakeCache.GENERATORS`, and nothing in the garden or the woods draws from these seeds.
 - Only the habitat you're in, the one you left and its neighbours exist at a time. The first visit builds three or so.
+  After that they are built while you walk, a few milliseconds a frame (`Slicer`): a builder gives the frame back in its loops.
 - Every live view draws the scene again. There are at most two (one on the low tier); other openings show the colour of
   the air beyond. Openings behind the camera cost nothing.
 - Movement is worked out from the shape, not from physics bodies.
@@ -29,8 +30,8 @@ habitat is (`make_graph`, `make_habitat`) and how you move in it (`move`, `camer
 
 Add it to `ROOMS` in `block_woods.gd` (cells, doors as `[cell, face]`, look, trees, `hue` for its outline) and join it in `JOINS`. Mistakes are
 reported when the place is built: a door on an inside face, a shape in two parts, two joins on one door.
-For a ball, add it to `BALLS` (where each tube starts, which way it goes, its colour) and to `JOINS`. A ball has one or two
-tubes.
+For a ball, add it to `BALLS`: a tube is named for the ball it leads to, which needs one leading back (where it starts, which
+way it goes, its colour). A ball has one or two tubes.
 
 ## Check and look
 

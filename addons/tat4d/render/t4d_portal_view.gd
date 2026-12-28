@@ -6,6 +6,10 @@ extends Node
 ## which only the main camera draws, so a view never contains itself.
 
 const LAYER := 1 << 19
+## An opening's picture is drawn this far behind it, so that a traveller who is part way through (T4DWorld.COMMIT, and half
+## a body) is in front of it. So nothing else may stand within CLEAR outside an opening: it would be in front too.
+const PUSH := 1.6
+const CLEAR := 2.0
 
 var view: SubViewport
 var eye: Camera3D
@@ -22,16 +26,12 @@ func _init() -> void:
 	add_child(view)
 	eye = Camera3D.new()
 	view.add_child(eye)
-	surface = MeshInstance3D.new()
-	surface.mesh = QuadMesh.new()
+	surface = still(Vector2.ONE, Color.BLACK)
 	surface.layers = LAYER
 	surface.visible = false
-	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mat = ShaderMaterial.new()
-	_mat.shader = preload("res://addons/tat4d/render/t4d_portal.gdshader")
+	_mat = surface.material_override
 	_mat.set_shader_parameter("live", 1.0)
-	_mat.set_shader_parameter("push", 1.6)
-	surface.material_override = _mat
+	_mat.set_shader_parameter("push", PUSH)
 	add_child(surface)
 
 
@@ -48,6 +48,7 @@ static func still(size: Vector2, mist: Color) -> MeshInstance3D:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://addons/tat4d/render/t4d_portal.gdshader")
 	m.set_shader_parameter("mist", mist)
+	m.set_shader_parameter("push", PUSH + 0.1)           # (behind a live view of the same opening)
 	n.material_override = m
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
@@ -58,8 +59,11 @@ static func facing_in(frame: Transform3D) -> Transform3D:
 	return frame * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 
 
-## Show what's beyond the opening at `frame` (global), seen from `cam`. `map` carries this side to that side.
-func show_through(cam: Camera3D, frame: Transform3D, size: Vector2, map: Transform3D, env: Environment, pixels: Vector2i) -> void:
+## Show what's beyond the opening at `frame` (global), seen from `cam`. `map` carries this side to that side. `share` is how
+## fine the picture is, of the screen's own resolution.
+func show_through(cam: Camera3D, frame: Transform3D, size: Vector2, map: Transform3D, env: Environment, share: float) -> void:
+	var screen := cam.get_viewport()
+	var pixels := Vector2i((Vector2((screen as Window).size) if screen is Window else screen.get_visible_rect().size) * share).max(Vector2i(64, 64))
 	if view.size != pixels:
 		view.size = pixels
 	(surface.mesh as QuadMesh).size = size
@@ -76,7 +80,7 @@ func show_through(cam: Camera3D, frame: Transform3D, size: Vector2, map: Transfo
 	var nearest := INF
 	for c: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5)]:
 		nearest = minf(nearest, -(inv * (frame * Vector3(c.x * size.x, c.y * size.y, 0.0))).z)
-	eye.near = clampf(nearest - 1.8, 0.05, cam.far * 0.5)
+	eye.near = clampf(nearest - PUSH - 0.2, 0.05, cam.far * 0.5)
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
@@ -84,3 +88,9 @@ func rest() -> void:
 	key = ""
 	surface.visible = false
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+## Rest, and give its picture's memory back until it's next used.
+func let_go() -> void:
+	rest()
+	view.size = Vector2i(2, 2)

@@ -18,7 +18,7 @@ var _earth := false
 var _phase := 0.0
 
 
-func build(id: String, spec: Dictionary, shape_: T4DShape, sockets_: Array, joined: Callable) -> void:
+func build(id: String, spec: Dictionary, shape_: T4DShape, sockets_: Array) -> void:
 	name = "Room_" + id
 	shape = shape_
 	sockets = sockets_
@@ -30,22 +30,23 @@ func build(id: String, spec: Dictionary, shape_: T4DShape, sockets_: Array, join
 	_phase = _rng.randf() * TAU
 	var wood := HabitatArt.begin()
 	for s: T4DSocket in sockets:
-		if s.kind == "fall" and s.frame.basis.z.y > 0.5:
+		if s.face == "py":
 			continue                                     # a way in from the sky: nothing up there to see
 		HabitatArt.gateway(wood, s.frame, s.size, Color("4a3828") if not _earth else Color("6b4c34"), _rng)
-		if joined.call(s.id):
-			var still := T4DPortalView.still(s.size, spec["beyond"][s.id])
-			still.transform = T4DPortalView.facing_in(s.frame)
-			add_child(still)
-	await Slicer.tick(self if is_inside_tree() else Engine.get_main_loop().root)
 	if _earth:
-		_dig(wood)
+		await _dig(wood)
 	else:
-		_ground()
+		await _ground()
 		await _plant(spec["trees"], spec.get("brush", ["oak"]))
+	await _pause()
 	_floor_things(wood, spec)
-	var n := HabitatArt.finish(wood, HabitatArt.painted(), HabitatArt.EARTH_LAYER if _earth else 1)
-	add_child(n)
+	add_child(HabitatArt.finish(wood, HabitatArt.painted()))
+	if _earth:
+		HabitatArt.out_of_the_sun(self)
+
+
+func _pause() -> void:                                  # (not in the tree yet)
+	await Slicer.tick(Engine.get_main_loop().root)
 
 
 # ------------------------------------------------------------------ the ground
@@ -73,7 +74,7 @@ func _away(p: Vector2) -> float:
 func in_front(p: Vector3, extra := 0.0) -> bool:
 	for s: T4DSocket in sockets:
 		var q := s.frame.affine_inverse() * p
-		if absf(s.frame.basis.z.y) < 0.5 and q.z > -0.6 and q.z < 7.0 and absf(q.x) < 2.6 + extra + maxf(q.z, 0.0) * 0.5:
+		if s.kind == "walk" and q.z > -0.6 and q.z < 7.0 and absf(q.x) < 2.6 + extra + maxf(q.z, 0.0) * 0.5:
 			return true
 	return false
 
@@ -82,7 +83,7 @@ func in_front(p: Vector3, extra := 0.0) -> bool:
 func _behind_view(p: Vector3) -> bool:
 	for s: T4DSocket in sockets:
 		var q := s.frame.affine_inverse() * p
-		if q.z > 0.0 and q.z < 2.0 and absf(q.x) < s.size.x * 0.5 + 1.0 and absf(q.y) < s.size.y * 0.5:
+		if q.z > 0.0 and q.z < T4DPortalView.CLEAR and absf(q.x) < s.size.x * 0.5 + 1.0 and absf(q.y) < s.size.y * 0.5:
 			return true
 	return false
 
@@ -92,11 +93,20 @@ func floor_at(p: Vector2) -> float:
 	return h * _away(p)
 
 
-func over_hole(p: Vector2) -> bool:
+## The hole in the floor at p: its socket's id, or "".
+func hole_at(p: Vector2) -> String:
 	for s: T4DSocket in sockets:
-		if s.kind == "fall" and s.frame.basis.z.y < -0.5 and absf(p.x - s.frame.origin.x) < s.size.x * 0.5 and absf(p.y - s.frame.origin.z) < s.size.y * 0.5:
-			return true
-	return false
+		if s.face == "ny" and absf(p.x - s.frame.origin.x) < s.size.x * 0.5 and absf(p.y - s.frame.origin.z) < s.size.y * 0.5:
+			return s.id
+	return ""
+
+
+func over_hole(p: Vector2) -> bool:
+	return hole_at(p) != ""
+
+
+func _bank(o: float) -> float:                          # the woods rise round you: how much, this far outside the room
+	return smoothstep(0.0, 8.0, o) * 2.6
 
 
 func _trail(p: Vector2) -> float:                       # 1 on the worn way between the openings and the cells' middles
@@ -109,7 +119,7 @@ func _trail(p: Vector2) -> float:                       # 1 on the worn way betw
 			if shape.has(c + o):
 				d = minf(d, p.distance_to(Geometry2D.get_closest_point_to_segment(p, m, m + Vector2(o.x, o.z) * CELL)))
 		for s: T4DSocket in sockets:
-			if s.cell == c and absf(s.frame.basis.z.y) < 0.5:
+			if s.cell == c and s.kind == "walk":
 				d = minf(d, p.distance_to(Geometry2D.get_closest_point_to_segment(p, m, Vector2(s.frame.origin.x, s.frame.origin.z))))
 	return 1.0 - smoothstep(0.7, 1.7, d + sin(p.x * 1.9 + p.y) * 0.25)
 
@@ -125,17 +135,22 @@ func _ground() -> void:
 	var st := HabitatArt.begin()
 	var area := _bounds().grow(11.0)
 	var grass: Color = look["ground"]
-	var worn: Color = Color("a48a64")
+	var worn := Color("a48a64")
+	var known := {}                                      # (four squares share each corner)
 	var at := func(x: float, z: float) -> Array:
 		var p := Vector2(x, z)
+		if known.has(p):
+			return known[p]
 		var o := outside(p)
 		var v := Vector3(x, floor_at(p), z)
 		if o > 0.0 and not in_front(v):
-			v.y += smoothstep(0.0, 8.0, o) * 2.6              # banks: the woods rise round you
+			v.y += _bank(o)
 		var tone := sin(x * 0.9 + _phase) * sin(z * 1.1) * 0.5 + 0.5
-		return [v, grass.darkened(0.16 * tone).lerp(worn, _trail(p) * 0.85)]
+		known[p] = [v, grass.darkened(0.16 * tone).lerp(worn, _trail(p) * 0.85)]
+		return known[p]
 	var z := area.position.y
 	while z < area.end.y:
+		await _pause()
 		var x := area.position.x
 		while x < area.end.x:
 			if outside(Vector2(x + 0.5, z + 0.5)) < 11.0 and not over_hole(Vector2(x + 0.5, z + 0.5)) and not _behind_view(Vector3(x + 0.5, 0.5, z + 0.5)):
@@ -158,6 +173,7 @@ func _dig(wood: SurfaceTool) -> void:
 			var dir: Vector3i = T4DFrame.FACES[f]
 			if shape.has(c + dir):
 				continue
+			await _pause()
 			var fr := T4DFrame.of_face(c, f, CELL)
 			for i in range(int(CELL)):
 				for j in range(int(CELL)):
@@ -170,8 +186,9 @@ func _dig(wood: SurfaceTool) -> void:
 					var tone := soil.darkened(0.22 * absf(sin(mid.x * 1.3 + mid.y * 2.1 + mid.z * 0.7)))
 					if f == "ny":
 						tone = tone.lerp(Color("8a6a48"), 0.35 + 0.4 * _trail(Vector2(mid.x, mid.z)))
-					HabitatArt.quad(st, q[0], q[1], q[2], q[3], tone, tone, tone, tone)
-	add_child(HabitatArt.finish(st, HabitatArt.painted(), HabitatArt.EARTH_LAYER))
+					HabitatArt.flat(st, q[0], q[1], q[2], q[3], tone)
+	add_child(HabitatArt.finish(st, HabitatArt.painted()))
+	var lamps := HabitatArt.begin()
 	for c in shape.cells:                                # roots through the roof, and a light or two
 		var m := shape.centre_of(c)
 		for k in range(5):
@@ -188,10 +205,9 @@ func _dig(wood: SurfaceTool) -> void:
 		for k in range(4):                               # it comes from these
 			var a := k * 1.4
 			var p := Vector3(m.x + 3.2 + cos(a) * 0.7, 0.0, m.z + 3.2 + sin(a) * 0.7)
-			var lamp := HabitatArt.begin()
-			HabitatArt.mushroom(lamp, p, 1.1 + 0.5 * (k % 2), glow.light_color)
-			add_child(HabitatArt.finish(lamp, HabitatArt.glowing(Color.WHITE), HabitatArt.EARTH_LAYER))
+			HabitatArt.mushroom(lamps, p, 1.1 + 0.5 * (k % 2), glow.light_color)
 		stones.append([Vector2(m.x + 3.2, m.z + 3.2), 1.0])
+	add_child(HabitatArt.finish(lamps, HabitatArt.glowing()))
 
 
 ## Lumps, the same for every face that shares a corner, and none underfoot or at an opening.
@@ -238,9 +254,8 @@ func _plant(kinds: Array, brush: Array) -> void:
 			else:
 				p.y = floor_at(Vector2(p.x, p.z)) - 0.1
 				plans.append(HabitatArt.bush(brush[_rng.randi() % brush.size()], p, _rng.randf_range(0.28, 0.45), _rng.randi()))
-	var host: Node = Engine.get_main_loop().root
 	for i in range(0, plans.size(), 12):
-		await Slicer.tick(host)
+		await _pause()
 		for n in TreeFactory.build_batch(plans.slice(i, i + 12), Vector3.ZERO):
 			if n.name == "Trunks":
 				(n as MeshInstance3D).material_override = HabitatArt.bark()
@@ -251,7 +266,7 @@ func _tree(plans: Array, kinds: Array, p: Vector3, inside := false) -> void:
 	var o := outside(Vector2(p.x, p.z))
 	if in_front(p, 1.0) or (not inside and o < 0.9):
 		return
-	p.y = floor_at(Vector2(p.x, p.z)) + smoothstep(0.0, 8.0, o) * 2.6
+	p.y = floor_at(Vector2(p.x, p.z)) + _bank(o)
 	plans.append(TreeFactory.plan(kinds[_rng.randi() % kinds.size()], p, _rng.randi()))
 	if inside:
 		stones.append([Vector2(p.x, p.z), 0.65])
@@ -259,8 +274,6 @@ func _tree(plans: Array, kinds: Array, p: Vector3, inside := false) -> void:
 
 # ------------------------------------------------------------------ what's lying about
 func _floor_things(st: SurfaceTool, spec: Dictionary) -> void:
-	var layer := HabitatArt.EARTH_LAYER if _earth else 1
-	var caps := [Color("c8452e"), Color("d99a3a"), Color("b9694a")]
 	for c in shape.cells:
 		if c.y != 0:
 			continue
@@ -272,27 +285,22 @@ func _floor_things(st: SurfaceTool, spec: Dictionary) -> void:
 			var at := Vector3(p.x, floor_at(p), p.y)
 			if k < 2:
 				var size := _rng.randf_range(0.5, 1.3)
-				HabitatArt.rock(self, at - Vector3(0, size * 0.12, 0), size, _rng.randi() % 60, Color("8d9088") if not _earth else Color("7a6a5a"), layer)
+				HabitatArt.rock(self, at - Vector3(0, size * 0.12, 0), size, _rng.randi() % 60, Color("8d9088") if not _earth else Color("7a6a5a"))
 				stones.append([p, size * 0.5])
 			else:
-				HabitatArt.mushroom(st, at, _rng.randf_range(0.22, 0.5), caps[_rng.randi() % caps.size()])
+				HabitatArt.mushroom(st, at, _rng.randf_range(0.22, 0.5), HabitatArt.CAPS[_rng.randi() % HabitatArt.CAPS.size()])
 	match spec.get("feature", ""):
 		"bucket":                                        # somebody left a pail out here
 			var p := Vector3(6.6, 0, 13.4)
 			var pail := GardenProps.mat("habitatpail", Color("7d95a3"))
-			var tub := GardenProps.part(self, GardenProps.cyl(1.0, 0.75, 1.7, 18), pail, p + Vector3(0, 0.75, 0), Vector3(82, 30, 0), 0.02)
-			tub.layers = layer
+			GardenProps.part(self, GardenProps.cyl(1.0, 0.75, 1.7, 18), pail, p + Vector3(0, 0.75, 0), Vector3(82, 30, 0), 0.02)
 			stones.append([Vector2(p.x, p.z), 1.1])
 		"pond":
 			var p := Vector3(12.8, 0.03, 3.2)
 			var water := StandardMaterial3D.new()
 			water.albedo_color = Color("5e93a0")
 			water.roughness = 0.15
-			var pool := MeshInstance3D.new()
-			pool.mesh = GardenProps.cyl(2.1, 2.1, 0.06, 28)
-			pool.material_override = water
-			pool.position = p + Vector3(0, 0.12, 0)
-			add_child(pool)
+			GardenProps.part(self, GardenProps.cyl(2.1, 2.1, 0.06, 28), water, p + Vector3(0, 0.12, 0), Vector3.ZERO, 0.0)
 			stones.append([Vector2(p.x, p.z), 2.1])
 			for k in range(12):
 				var a := k * TAU / 12.0

@@ -7,8 +7,6 @@ extends HabitatPlace
 ## The pet's place is kept in its ball (_spot). Each step turns the ball so that the ground under the pet is level again
 ## (move), except in a tube, where the ball holds still and the pet goes along it.
 
-const GIRTH := 0.4
-
 const OAK := {"woods": 0.0, "top": Color("6aa2c0"), "low": Color("e6d8b4"), "trees": Color("8a6a34"), "shade": Color("a59a84"), "shade_energy": 0.62, "haze": 0.011}
 const MEADOW := {"woods": 0.0, "top": Color("3f8ed8"), "low": Color("d6eaf2"), "trees": Color("5a8258"), "shade": Color("9fb0b4"), "shade_energy": 0.66, "haze": 0.009, "clouds": 0.9}
 const FERN := {"woods": 0.0, "top": Color("2f6a72"), "low": Color("9cc4b0"), "trees": Color("1f4a40"), "shade": Color("7a9e94"), "shade_energy": 0.62, "haze": 0.018, "sunlight": Color("d8f0c8")}
@@ -19,7 +17,7 @@ const BLUE := Color("3f9ad8")
 const GREEN := Color("58b05a")
 const PINK := Color("e0628a")
 
-## mouths: where on the ball, which way the tube goes, and its colour (both ends of a tube are the same colour).
+## mouths: the ball each tube leads to, which must have one leading back: where on the ball, which way the tube goes, and its colour (both ends of a tube are the same colour).
 const BALLS := {
 	"oak": {"title": "The oak ball", "look": OAK, "trees": ["oak", "maple"], "brush": ["oak", "maple"], "wooded": 0.42,
 		"lands": [Color("a08a3c"), Color("8a8a3e"), Color("b0863e"), Color("7a7a38")],
@@ -34,7 +32,6 @@ const BALLS := {
 		"lands": [Color("dfe6ea"), Color("ced9e0"), Color("e9ecec"), Color("bccbd6")],
 		"mouths": {"ferns": [Vector3(0, -1, 0), Vector3(0, 0, -1), ORANGE], "oak": [Vector3(0.2, 0.3, 0.9), Vector3(1, 0, 0), PINK]}},
 }
-const JOINS := [["oak", "meadow"], ["meadow", "ferns"], ["ferns", "frost"], ["frost", "oak"]]
 
 var _spot := Vector3.ZERO                 # the pet's feet, in its ball
 var _then := Vector3.INF                  # after the goal, go here (ball space): first to a tube's mouth, then along it
@@ -61,22 +58,24 @@ func make_graph() -> T4DGraph:
 		var sockets := []
 		for m: String in BALLS[id]["mouths"]:
 			sockets.append(BallWorld.socket_of(m, BallWorld.mouth(BALLS[id]["mouths"][m][0], BALLS[id]["mouths"][m][1])))
+		if sockets.size() > 2:
+			_report("%s: a ball has room for two tubes (ball_land.gdshader)" % id)
 		for wrong in g.add(id, null, sockets):
-			push_error("ball woods: %s: %s" % [id, wrong])
-	for j: Array in JOINS:
-		var wrong := g.join_both(j[0], j[1], j[1], j[0])
-		if wrong != "":
-			push_error("ball woods: " + wrong)
+			_report("%s: %s" % [id, wrong])
+	for id: String in BALLS:                             # a tube is named for the ball it leads to
+		for to: String in BALLS[id]["mouths"]:
+			_report(g.join(id, to, to, id))
 	return g
 
 
+func look_of(id: String) -> Dictionary:
+	return BALLS[id]["look"]
+
+
 func make_habitat(id: String) -> Node3D:
-	var b := BallWorld.new()
-	var beyond := {}
-	for m: String in BALLS[id]["mouths"]:
-		beyond[m] = BALLS[m]["look"]["low"]
-	await b.build(id, BALLS[id], beyond)
-	return b
+	var made := BallWorld.new()
+	await made.build(id, BALLS[id])
+	return made
 
 
 func _build_world() -> void:
@@ -110,11 +109,8 @@ func put(x: float, z: float, facing: float, tube := "") -> void:
 	b.basis = m.basis.inverse()
 	_stand_up(-_spot.normalized() if z < BallWorld.LIP else m.basis.y)
 	var along := b.basis * m.basis.z
-	vel = Vector3.ZERO
-	goal = Vector3.INF
 	_then = Vector3.INF
-	yaw = atan2(-along.x, -along.z) + facing
-	_heading_now = yaw
+	_face(atan2(-along.x, -along.z) + facing)
 	for h: String in world.residents():
 		_level_tube(h)
 
@@ -174,7 +170,7 @@ func move(wish: Vector3, speed: float, delta: float) -> void:
 		goal = b.to_global(kept)                         # (it turned with the ball)
 
 
-func arrived_by(_map: Transform3D) -> void:
+func carried() -> void:
 	_spot = ball().to_local(at)
 	_then = Vector3.INF
 	for h: String in world.residents():

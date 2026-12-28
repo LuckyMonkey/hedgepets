@@ -87,7 +87,7 @@ func enter() -> void:
 	_ui.visible = true
 	set_process(true)
 	set_process_unhandled_input(true)
-	_arrive()
+	await _arrive()
 	for k in range(3):                                   # first frames drawn under the dark veil: shaders compile (the
 		await get_tree().process_frame                   # web's slow first draw) before the fade, not during it
 	create_tween().tween_property(_veil, "color:a", 0.0, 0.45)
@@ -184,22 +184,21 @@ func leave_for(other: Elsewhere) -> void:
 	inside = false
 	set_process_unhandled_input(false)
 	fade(func() -> void:
-		_put_away()
-		garden.set_process_unhandled_input(false)
-		garden.game.set_ui_visible(false)
+		_put_away(false)
 		other._veil.color.a = 1.0
 		other.enter())
 
 
-func _put_away() -> void:
+func _put_away(home := true) -> void:
 	set_process(false)
 	set_process_unhandled_input(false)
 	_ui.visible = false
 	visible = false
 	_depart()
 	give_back()
-	garden.camera.make_current()
-	pause_garden(false)
+	if home:
+		garden.camera.make_current()
+		pause_garden(false)
 
 
 func fade(swap: Callable, out := 0.35, back := 0.45) -> void:
@@ -222,17 +221,14 @@ func pause_garden(on: bool) -> void:
 		garden.neighborhood.show_land(not on)            # (no need to draw the street while you're away)
 	var bus := AudioServer.get_bus_index("Master")
 	var m := muffle()
+	for i in range(AudioServer.get_bus_effect_count(bus) - 1, -1, -1):
+		if AudioServer.get_bus_effect(bus, i) is AudioEffectLowPassFilter:
+			AudioServer.remove_bus_effect(bus, i)
 	if on and m.x > 0.0:
 		var lp := AudioEffectLowPassFilter.new()
 		lp.cutoff_hz = m.x
 		AudioServer.add_bus_effect(bus, lp)
-	if on:
-		AudioServer.set_bus_volume_db(bus, m.y)
-	else:
-		for i in range(AudioServer.get_bus_effect_count(bus) - 1, -1, -1):
-			if AudioServer.get_bus_effect(bus, i) is AudioEffectLowPassFilter:
-				AudioServer.remove_bus_effect(bus, i)
-		AudioServer.set_bus_volume_db(bus, 0.0)
+	AudioServer.set_bus_volume_db(bus, m.y if on else 0.0)
 
 
 ## Take a garden pet along: remember exactly where (and how) it was.

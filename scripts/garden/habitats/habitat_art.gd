@@ -5,7 +5,8 @@ extends RefCounted
 ## game's own trees (TreeFactory), rocks (RockFactory) and prop kit (GardenProps), with fixed seeds of its own, so nothing
 ## in the garden or the woods moves.
 
-const EARTH_LAYER := 2                   # underground: the sun doesn't light this layer
+const EARTH_LAYER := 2                   # the sun doesn't light this layer (out_of_the_sun)
+const CAPS := [Color("c8452e"), Color("d99a3a"), Color("b9694a")]     # toadstools
 
 static var _mats := {}
 
@@ -20,15 +21,13 @@ static func painted(name := "ground") -> StandardMaterial3D:
 	return _mats[name]
 
 
-static func glowing(color: Color) -> StandardMaterial3D:
-	var name := "glow" + color.to_html()
-	if not _mats.has(name):
+static func glowing() -> StandardMaterial3D:
+	if not _mats.has("glowing"):
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = color
 		m.vertex_color_use_as_albedo = true
-		_mats[name] = m
-	return _mats[name]
+		_mats["glowing"] = m
+	return _mats["glowing"]
 
 
 ## Bark that dissolves close to the camera, so a trunk never stands between it and the pet.
@@ -56,7 +55,7 @@ static func stand(plan: Dictionary, xf: Transform3D, trunk: SurfaceTool, leaves:
 
 ## The air of a habitat: sky, haze, the light in the shade.
 static func air(look: Dictionary) -> Environment:
-	var env := Environment.new()
+	var env := Elsewhere.dark_env(look["low"], look["shade"], look.get("shade_energy", 0.7))
 	if look.has("top"):
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/habitat_sky.gdshader")
@@ -69,14 +68,7 @@ static func air(look: Dictionary) -> Environment:
 		sky.radiance_size = Sky.RADIANCE_SIZE_32
 		env.background_mode = Environment.BG_SKY
 		env.sky = sky
-	else:
-		env.background_mode = Environment.BG_COLOR
-		env.background_color = look["low"]
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = look["shade"]
-	env.ambient_light_energy = look.get("shade_energy", 0.7)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.fog_enabled = true
 	env.fog_light_color = look["low"]
 	env.fog_density = look.get("haze", 0.012)
@@ -116,14 +108,19 @@ static func gateway(st: SurfaceTool, frame: Transform3D, size: Vector2, bark: Co
 			last = q
 
 
-static func finish(st: SurfaceTool, material: Material, layer := 1) -> MeshInstance3D:
+static func finish(st: SurfaceTool, material: Material) -> MeshInstance3D:
 	st.generate_normals()
 	var n := MeshInstance3D.new()
 	n.mesh = st.commit()
 	n.material_override = material
-	n.layers = layer
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
+
+
+## The sun doesn't reach any of this: it's underground, or has a sun of its own.
+static func out_of_the_sun(root: Node3D) -> void:
+	for n: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
+		n.layers = EARTH_LAYER
 
 
 static func begin() -> SurfaceTool:
@@ -139,20 +136,24 @@ static func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3
 		st.add_vertex(v[0])
 
 
+## A quad all of one colour; `both`: seen from behind too.
+static func flat(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, both := false) -> void:
+	quad(st, a, b, c, d, col, col, col, col)
+	if both:
+		quad(st, d, c, b, a, col, col, col, col)
+
+
 ## A low leafy bush, a fern clump: one leaf cluster near the ground.
 static func bush(kind: String, at: Vector3, size: float, seed: int) -> Dictionary:
 	return TreeFactory.crown(kind, at + Vector3(0, 0.45 * size, 0), seed, size)
 
 
-static func rock(parent: Node3D, at: Vector3, size: float, seed: int, tint: Color, layer := 1) -> void:
-	var n := MeshInstance3D.new()
-	n.mesh = RockFactory.make({"role": "boulder", "size": Vector3(1.0, 0.7, 0.85) * size, "seed": seed % 6})
-	n.material_override = RockFactory.material(tint)
-	n.position = at
-	n.rotation.y = seed * 1.7
-	n.layers = layer
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(n)
+static func rock(parent: Node3D, at: Vector3, size: float, seed: int, tint: Color) -> void:
+	var name := "rock" + tint.to_html()
+	if not _mats.has(name):
+		_mats[name] = RockFactory.material(tint)
+	var mesh := RockFactory.make({"role": "boulder", "size": Vector3(1.0, 0.7, 0.85) * size, "seed": seed % 6})
+	GardenProps.part(parent, mesh, _mats[name], at, Vector3(0, rad_to_deg(seed * 1.7), 0), 0.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func mushroom(st: SurfaceTool, at: Vector3, size: float, cap: Color, up := Vector3.UP) -> void:
