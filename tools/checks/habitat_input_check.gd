@@ -53,6 +53,48 @@ func _drag(from: Vector2, by: Vector2) -> void:
 	await _button(from + by, false)
 
 
+## Play on by taps alone from where it stopped: every tap on the ground moves it, though the camera may still be on the
+## other side. In a ball's tube (it stops in there) a tap ahead leads on, out into the ball.
+func _tap_on(place: Node3D, id: String, mid: Vector2) -> void:
+	var here: String = place.world.active
+	while place.goal != Vector3.INF:
+		await process_frame
+	await _frames(60)
+	if id == "ball":
+		await _tap(mid * Vector2(1.0, 0.75))
+		var walked := 0
+		while place.goal != Vector3.INF and walked < 900:
+			walked += 1
+			await process_frame
+		_want(place.world.active == here and place.ball().tube_at(place._spot, 0.0) == "", "ball: a tap ahead in the tube to %s didn't lead out into it (in %s)" % [here, place.world.active])
+	for side: float in [0.3, 1.7]:
+		var from: Vector3 = place.at
+		var ball_from: Vector3 = place._spot if id == "ball" else Vector3.ZERO
+		await _tap(mid * Vector2(side, 1.4))
+		await _frames(60)
+		var went: float = (place._spot - ball_from).length() if id == "ball" else (place.at - from).length()
+		_want(went > 0.3, "%s: a tap beside it in %s, just come through, did nothing (went %.2f m)" % [id, here, went])
+	if id == "ball":                                     # and part of the way along a tube
+		var tube: String = place.ball().mouths.keys()[0]
+		place.put(0.0, 5.0, 0.0, tube)
+		await _built(place.world, tube)
+		await _frames(3)
+		await _tap(mid * Vector2(1.0, 0.75))
+		var waited := 0
+		while place.world.active == here and waited < 600:
+			waited += 1
+			await process_frame
+		_want(place.world.active == tube, "ball: a tap ahead, in the tube from %s to %s, didn't lead there" % [here, tube])
+		await place.world.open(here)
+
+
+func _built(world: T4DWorld, socket_id: String) -> void:
+	var waited := 0
+	while not world.is_passable(socket_id) and waited < 3000:
+		waited += 1
+		await process_frame
+
+
 func _run() -> void:
 	OS.set_environment("HEDGEPETS_FRESH", "1")
 	OS.set_environment("HEDGEPETS_NO_PREBUILD", "1")
@@ -81,20 +123,17 @@ func _run() -> void:
 			for s: String in LOOPS[id]:
 				var h := world.active
 				var e := world.graph.edge(h, s)
-				var waited := 0
-				while not world.is_passable(s) and waited < 1200:
-					waited += 1
-					await process_frame
+				await _built(world, s)
 				place.approach(s)
 				await _frames(3)
 				await _tap(place.cam.unproject_position(world.socket_frame(h, s).origin))
-				waited = 0
+				var waited := 0
 				while world.active == h and waited < 900:
 					waited += 1
 					await process_frame
 				most = maxi(most, world.residents().size())
 				_want(world.active == e["to"], "%s: a tap on %s/%s didn't lead to %s" % [id, h, s, e["to"]])
-				await _frames(20)
+				await _tap_on(place, id, mid)
 			print("%s: %d openings in a row by real taps, at most %d habitats built" % [id, LOOPS[id].size(), most])
 			_want(most <= 6, "%s: habitats pile up" % id)
 			place.leave()

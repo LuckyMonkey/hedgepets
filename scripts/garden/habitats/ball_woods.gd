@@ -216,12 +216,14 @@ func ground_under(from: Vector3, dir: Vector3) -> Vector3:
 		var facing := d.dot(m.basis.z)
 		if facing < 0.05:
 			continue
+		var q := m.affine_inverse() * _spot
+		var far := m * Vector3(0, 0, BallWorld.TUBE + 2.0)
+		if q.z > BallWorld.LIP and absf(q.x) < 1.0:      # in it already, looking along it: on to the end
+			return b.to_global(far)
 		var gate := m.origin + m.basis.z * BallWorld.LIP
 		var t := (gate - o).dot(m.basis.z) / facing
 		var hit := m.affine_inverse() * (o + d * t)
 		if t > 0.0 and Vector2(hit.x, hit.y - BallWorld.BORE * 0.5).length() < BallWorld.BORE * 0.5:
-			var far := m * Vector3(0, 0, BallWorld.TUBE + 2.0)
-			var q := m.affine_inverse() * _spot
 			if q.z > -0.4 and absf(q.x) < 1.0:
 				return b.to_global(far)
 			_then = far

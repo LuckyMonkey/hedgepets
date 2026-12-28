@@ -31,6 +31,7 @@ var _dist_now := 4.4
 var _heading_now := 0.0
 var _views: Array[T4DPortalView] = []
 var _growing := false
+var _seen := Transform3D.IDENTITY         # from the habitat the camera is still in to the one the pet is in
 var _press := Vector2.INF
 var _moved := false
 var _since_look := 9.0
@@ -342,12 +343,14 @@ func _place_camera(delta: float) -> void:
 	_dist_now = room if room < _dist_now else lerpf(_dist_now, room, clampf(delta * 3.0, 0.0, 1.0))
 	var pose := Transform3D(turn, pivot + turn.z * maxf(_dist_now, 0.35))
 	cam_habitat = world.active
+	_seen = Transform3D.IDENTITY
 	for s: T4DSocket in world.graph.sockets_of(world.active):      # the camera hasn't come through yet: it's still over there
 		if s.in_line(world.node_of(world.active).to_local(pose.origin), 0.0, 0.12):
 			var there := world.beyond(s.id)
 			if not there.is_empty():
 				pose = (there["map"] as Transform3D) * pose
 				cam_habitat = there["habitat"]
+				_seen = (there["map"] as Transform3D).affine_inverse()
 				break
 	cam.global_transform = pose
 	cam.environment = world.node_of(cam_habitat).get("air")
@@ -456,11 +459,9 @@ func tap_at(on_screen: Vector2) -> void:
 	if from_outside:
 		_step_outside(false)
 		return
-	if cam.unproject_position(at + Vector3(0, 0.35, 0)).distance_to(on_screen) < 80.0 and cam_habitat == world.active:
+	if cam.unproject_position(_seen.affine_inverse() * (at + Vector3(0, 0.35, 0))).distance_to(on_screen) < 80.0:
 		pet.tap()
 		return
-	if cam_habitat != world.active:
-		return
-	var p := ground_under(cam.project_ray_origin(on_screen), cam.project_ray_normal(on_screen))
+	var p := ground_under(_seen * cam.project_ray_origin(on_screen), _seen.basis * cam.project_ray_normal(on_screen))
 	if p != Vector3.INF:
 		goal = p
