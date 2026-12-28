@@ -21,6 +21,13 @@ var _moved := false
 var _t := 0.0
 var _fireflies: Array = []
 
+## The two old tunnels in the far wall, and where they go (scripts/garden/habitats/). Built on the first visit, like this.
+const TUNNELS := {"blocks": [0.62, "A tunnel. It smells of oak leaves."], "ball": [2.52, "A tunnel. The floor of it is curved."]}
+var places := {}                     # "blocks" -> the block woods, "ball" -> the ball woods
+var _mouths := {}                    # the same keys -> the middle of its mouth, in the den
+
+
+
 
 func title_text() -> String:
 	return "The burrow"
@@ -34,6 +41,25 @@ func setup(g: Node3D) -> void:
 	name = "Den"
 	position = Vector3(0, DEPTH, 0)
 	super.setup(g)
+	for id: String in TUNNELS:
+		var script := "res://scripts/garden/habitats/%s_woods.gd" % id.trim_suffix("s")
+		if not ResourceLoader.exists(script):
+			continue
+		var place: Elsewhere = load(script).new()
+		g.add_child(place)
+		place.setup(g)
+		places[id] = place
+	var begin: String = g.start_place()                  # development: -- --start=blocks, or ball
+	if places.has(begin):
+		g.built.connect(func() -> void: places[begin].enter(), CONNECT_ONE_SHOT)
+
+
+## Down one of the tunnels: up out of the den behind the dark, and into the place it leads to.
+func go_down(id: String) -> void:
+	garden.game.toast(TUNNELS[id][1])
+	leave()
+	await get_tree().create_timer(0.85).timeout
+	places[id].enter()
 
 
 func _arrive() -> void:
@@ -167,6 +193,21 @@ func _build() -> void:
 	spill.omni_range = 6.0
 	spill.position = Vector3(0, 1.2, -ROOM + 1.0)
 	add_child(spill)
+	for id: String in places:                            # the tunnels: a dark mouth with roots round it
+		var a: float = -TUNNELS[id][0]
+		var out := Vector3(cos(a), 0, sin(a))
+		var dark := StandardMaterial3D.new()
+		dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dark.albedo_color = Color("140d08")
+		_mouths[id] = out * (ROOM - 0.75) + Vector3(0, 0.75, 0)
+		var mouth := Node3D.new()
+		mouth.position = _mouths[id]
+		mouth.rotation.y = atan2(-out.x, -out.z)
+		add_child(mouth)
+		GardenProps.part(mouth, GardenProps.cyl(0.95, 0.95, 0.04, 24), dark, Vector3.ZERO, Vector3(90, 0, 0), 0.0)
+		for k in range(11):
+			var b := lerpf(-0.25, PI + 0.25, k / 10.0)
+			GardenProps.part(mouth, GardenProps.cyl(0.1, 0.13, 0.75, 6), root_mat, Vector3(cos(b), sin(b), 0.08) * Vector3(1.0, 1.0, 1.0), Vector3(0, 0, rad_to_deg(b) + (12 if k % 2 == 0 else -9)), 0.006)
 	var env := dark_env(Color("1e1610"), Color("8a6a4a"), 0.35)
 	cam = Camera3D.new()
 	cam.fov = 72.0
@@ -249,6 +290,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _tap(at: Vector2) -> void:
+	for id: String in _mouths:
+		var mouth := to_global(_mouths[id])
+		if not cam.is_position_behind(mouth) and cam.unproject_position(mouth).distance_to(at) < 130.0:
+			go_down(id)
+			return
 	for s in _sleepers:
 		var node: HedgePetNode = s["node"]
 		if cam.unproject_position(node.global_position + Vector3(0, 0.4, 0)).distance_to(at) < 110.0:

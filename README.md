@@ -15,6 +15,7 @@ of the woods if you grow and build what they like. A place, not a treadmill: wat
 | Change it (the rules) | [AGENTS.md](AGENTS.md), [docs/CODE_REVIEW.md](docs/CODE_REVIEW.md) |
 | The garden's gameplay | [docs/GARDEN.md](docs/GARDEN.md), [docs/BACKYARD.md](docs/BACKYARD.md) |
 | The woods and the nursery | [docs/NURSERY.md](docs/NURSERY.md) |
+| The block woods and the ball woods | [docs/HABITATS.md](docs/HABITATS.md) |
 | How pets look | [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) |
 | Motion and transitions | [docs/MOTION.md](docs/MOTION.md) |
 | Phones and the web build | [docs/MOBILE.md](docs/MOBILE.md) |

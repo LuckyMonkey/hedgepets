@@ -1,0 +1,410 @@
+class_name HabitatPlace
+extends Elsewhere
+
+## A place made of habitats joined by openings (addons/tat4d), walked as a hedgepet with the camera behind it. You can see
+## through each opening into the next habitat, and walk through. What a habitat is, and how you move about in it, is up to
+## the subclass: block_woods.gd (woods in Tetris shapes) and ball_woods.gd (woods round the inside of a ball).
+##
+## Tap somewhere to walk there, drag to look around; or the arrow keys / WASD, and Shift to run.
+##
+## The camera can be in one habitat while the pet is already in the next. It stays behind, looking through the opening,
+## until it goes through itself, so there's no cut. (_place_camera, _look_through)
+
+const WALK := 2.7
+const RUN := 4.6
+const PIVOT := 0.8                       # the camera looks at this height over the pet
+const FAR := 90.0
+
+var world: T4DWorld
+var pet: HedgePetNode
+var at := Vector3.ZERO                   # the pet's feet (global)
+var vel := Vector3.ZERO
+var goal := Vector3.INF                  # where a tap sent it
+var yaw := 0.0
+var pitch := -0.3
+var dist := 4.4
+var cam_habitat := ""                    # where the camera is: the pet's habitat, or the one it just left
+var _dist_now := 4.4
+var _heading_now := 0.0
+var _views: Array[T4DPortalView] = []
+var _press := Vector2.INF
+var _moved := false
+var _since_look := 9.0
+var _told := false
+var _sun: DirectionalLight3D
+var from_outside := false                # 🔭: the whole habitat, seen from outside it
+var _spin := 0.6
+var _outside_air := {}                   # habitat -> its air without the haze
+
+
+# ------------------------------------------------------------------ for the subclass to fill in
+func make_graph() -> T4DGraph:
+	return T4DGraph.new()
+
+
+## Build a habitat: a Node3D with `air` (Environment), `mist` (Color) and `title` (String).
+func make_habitat(_id: String) -> Node3D:
+	return null
+
+
+func start_habitat() -> String:
+	return ""
+
+
+## Put the pet at the start: set `at` and `yaw`.
+func place_pet() -> void:
+	pass
+
+
+## Move the pet for this frame: `wish` is where it wants to go (global, level, length 0..1). Changes `at` and `vel`.
+func move(_wish: Vector3, _speed: float, _delta: float) -> void:
+	pass
+
+
+## How far back from `pivot` toward `want` the camera can go, 0..1.
+func camera_reach(_pivot: Vector3, _want: Vector3) -> float:
+	return 1.0
+
+
+## Stand a few steps in front of an opening, facing it.
+func approach(_socket_id: String) -> void:
+	pass
+
+
+## Where a tap's ray meets the ground, or an opening (then just beyond it). INF: nowhere.
+func ground_under(_from: Vector3, _dir: Vector3) -> Vector3:
+	return Vector3.INF
+
+
+## Where to look at the whole habitat from outside: [its middle (global), how far off].
+func whole() -> Array:
+	return [at, 30.0]
+
+
+func hint() -> String:
+	return "Tap to walk there. Drag to look around."
+
+
+# ------------------------------------------------------------------ building
+func setup(g: Node3D) -> void:
+	super.setup(g)
+	cam = Camera3D.new()
+	cam.fov = 66.0
+	cam.near = 0.06
+	cam.far = FAR
+	cam.keep_aspect = Camera3D.KEEP_WIDTH
+	add_child(cam)
+	_corner_button("🔭", 0, func() -> void: from_outside = not from_outside)
+
+
+func _corner_button(text: String, row: int, pressed: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.flat = true
+	b.add_theme_font_size_override("font_size", 56)
+	b.position = Vector2(940, 1660 - row * 120)
+	b.custom_minimum_size = Vector2(110, 110)
+	b.pressed.connect(pressed)
+	_ui.add_child(b)
+
+
+func loading_note() -> String:
+	return "The first time takes a little while."
+
+
+func build_steps() -> Array:
+	return [["Digging the way down", _build_world], ["Growing the first of it", _build_first], ["And what's next to it", _build_next]]
+
+
+func _build() -> void:
+	await _build_world()
+	await _build_first()
+	await _build_next()
+
+
+func _build_world() -> void:
+	world = T4DWorld.new()
+	world.name = "Habitats"
+	world.graph = make_graph()
+	world.builder = make_habitat
+	add_child(world)
+	world.entered.connect(_on_entered)
+	_sun = HabitatArt.sun_light()
+	add_child(_sun)
+	for k in range(2):
+		var v := T4DPortalView.new()
+		add_child(v)
+		_views.append(v)
+
+
+func _build_first() -> void:
+	await world.open(start_habitat())
+
+
+func _build_next() -> void:
+	for h: String in world.graph.neighbours(world.active):
+		await world.prepare(h)
+
+
+# ------------------------------------------------------------------ a visit
+func _arrive() -> void:
+	pet = _pick_pet()
+	borrow(pet)
+	pet.set_sleeping(false)
+	pet.look_point = Vector3.INF
+	if world.active != start_habitat():
+		await world.open(start_habitat())
+	cam_habitat = world.active
+	vel = Vector3.ZERO
+	goal = Vector3.INF
+	from_outside = false
+	pitch = -0.3
+	place_pet()
+	_heading_now = yaw
+	_dist_now = dist
+	_title.text = (world.node_of(world.active)).get("title")
+	_pose_pet(0.0)
+	_place_camera(1.0)
+	if not _told:
+		_told = true
+		garden.game.toast(hint())
+
+
+func _depart() -> void:
+	for v in _views:
+		v.rest()
+	pet.rotation = Vector3.ZERO
+	pet.walking = 0.0
+
+
+## Whoever's following you, or someone who lives here, or Gerald.
+func _pick_pet() -> HedgePetNode:
+	for name: String in garden.game.following:
+		var n: HedgePetNode = garden.game.node_by_name(name)
+		if n != null and garden.pet_mode(n) in ["roam", "peek", "away", "leave"]:
+			return n
+	for p: CharacterArtProfile in garden.roster:
+		if garden.game.pet_state.get(p.pet_name, "") == "resident":
+			var n: HedgePetNode = garden.node_for(p)
+			if garden.pet_mode(n) in ["roam", "peek", "away", "leave"]:
+				return n
+	return garden.node_for(garden.roster[0])
+
+
+func _on_entered(habitat: String, _from: String) -> void:
+	_title.text = world.node_of(habitat).get("title")
+	Telemetry.event("habitat", {"to": habitat})
+
+
+func _process(delta: float) -> void:
+	if pet == null or world.active == "" or not world.is_ready_for(world.active):
+		return
+	_since_look += delta
+	var wish := _wish()
+	var was := at
+	move(wish, RUN if Input.is_key_pressed(KEY_SHIFT) else WALK, delta)
+	var body := Vector3(0, 0.5, 0)                       # (its feet are right on the bottom edge of an opening)
+	var gone := world.travel(was + body, at + body)
+	if not gone.is_empty():
+		_carry(gone["map"])
+	_pose_pet(delta)
+	if from_outside:
+		_look_from_outside(delta)
+	else:
+		_place_camera(delta)
+	_show_views()
+	world.prepare()
+
+
+## Everything about the traveller that's a place or a direction goes through the opening with it.
+func _carry(map: Transform3D) -> void:
+	at = map * at
+	vel = map.basis * vel
+	if goal != Vector3.INF:
+		goal = map * goal
+	var turned := atan2(map.basis.z.x, map.basis.z.z)
+	yaw += turned
+	_heading_now += turned
+	arrived_by(map)
+
+
+func arrived_by(_map: Transform3D) -> void:
+	pass
+
+
+## Keys (relative to the camera), or toward where you tapped.
+func _wish() -> Vector3:
+	var k := Vector2(
+		float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
+		float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
+	if k != Vector2.ZERO:
+		goal = Vector3.INF
+		return Vector3(k.x, 0, k.y).normalized().rotated(Vector3.UP, yaw)
+	if goal == Vector3.INF:
+		return Vector3.ZERO
+	var to := goal - at
+	to.y = 0.0
+	if to.length() < 0.25:
+		goal = Vector3.INF
+		return Vector3.ZERO
+	return to.normalized() * clampf(to.length() / 0.8, 0.35, 1.0)
+
+
+func _pose_pet(delta: float) -> void:
+	var level := Vector3(vel.x, 0, vel.z)
+	if level.length() > 0.2:
+		var want := atan2(-level.x, -level.z)
+		_heading_now = lerp_angle(_heading_now, want, clampf(delta * 9.0, 0.0, 1.0))
+		if _since_look > 1.2:                            # the camera drifts round behind it, unless you're looking about
+			yaw = lerp_angle(yaw, _heading_now, clampf(delta * 1.3, 0.0, 1.0))
+	pet.global_position = at
+	pet.rotation = Vector3(0, _heading_now + PI * 0.5, 0)     # (a pet faces +x)
+	pet.walking = move_toward(pet.walking, clampf(level.length() / WALK, 0.0, 1.0), delta * 5.0)
+
+
+# ------------------------------------------------------------------ the camera
+func _place_camera(delta: float) -> void:
+	var pivot := at + Vector3(0, PIVOT, 0)
+	var turn := Basis.from_euler(Vector3(pitch, yaw, 0))
+	var back := turn.z * dist
+	var room := camera_reach(pivot, pivot + back) * dist
+	_dist_now = room if room < _dist_now else lerpf(_dist_now, room, clampf(delta * 3.0, 0.0, 1.0))
+	var pose := Transform3D(turn, pivot + turn.z * maxf(_dist_now, 0.35))
+	cam_habitat = world.active
+	for s: T4DSocket in world.graph.sockets_of(world.active):      # the camera hasn't come through yet: it's still over there
+		var q := world.socket_frame(world.active, s.id).affine_inverse() * pose.origin
+		if q.z > -0.12 and absf(q.x) < s.size.x * 0.5 and absf(q.y) < s.size.y * 0.5:
+			var there := world.beyond(s.id)
+			if not there.is_empty():
+				pose = (there["map"] as Transform3D) * pose
+				cam_habitat = there["habitat"]
+				break
+	cam.global_transform = pose
+	cam.environment = world.node_of(cam_habitat).get("air")
+
+
+func _look_from_outside(delta: float) -> void:
+	_spin += delta * 0.12
+	var w := whole()
+	cam_habitat = world.active
+	cam.global_position = (w[0] as Vector3) + Vector3(sin(_spin), 0.75, cos(_spin)).normalized() * (w[1] as float)
+	cam.look_at(w[0])
+	if not _outside_air.has(cam_habitat):
+		var clear := (world.node_of(cam_habitat).get("air") as Environment).duplicate() as Environment
+		clear.fog_enabled = false
+		if clear.sky != null:                            # and nothing but sky round it
+			clear.sky = clear.sky.duplicate()
+			clear.sky.sky_material = clear.sky.sky_material.duplicate()
+			(clear.sky.sky_material as ShaderMaterial).set_shader_parameter("woods", 0.0)
+		_outside_air[cam_habitat] = clear
+	cam.environment = _outside_air[cam_habitat]
+
+
+## Openings the camera can see from where it is: [{key, frame, size, map, habitat, area}], biggest on screen first.
+func _in_view() -> Array:
+	var out := []
+	var inv := cam.global_transform.affine_inverse()
+	for s: T4DSocket in world.graph.sockets_of(cam_habitat):
+		var link := _link(s.id)
+		if link.is_empty():
+			continue
+		var frame := world.socket_frame(cam_habitat, s.id)
+		if (frame.affine_inverse() * cam.global_position).z > 0.0:
+			continue                                     # behind it
+		var ahead := false
+		for c: Vector2 in [Vector2.ZERO, Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5)]:
+			var p := inv * (frame * Vector3(c.x * s.size.x, c.y * s.size.y, 0))
+			var wide := tan(deg_to_rad(cam.fov) * 0.5) * 1.15
+			ahead = ahead or (p.z < 0.0 and absf(p.x) < -p.z * wide + 1.0)
+		if not ahead:
+			continue
+		var away := frame.origin - cam.global_position
+		out.append({"key": cam_habitat + "/" + s.id, "frame": frame, "size": s.size, "map": link["map"], "habitat": link["habitat"],
+			"area": s.size.x * s.size.y * absf(away.normalized().dot(frame.basis.z)) / maxf(away.length_squared(), 0.1)})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["area"] > b["area"])
+	return out
+
+
+## What's beyond an opening of the camera's habitat (which may not be the pet's).
+func _link(socket_id: String) -> Dictionary:
+	if cam_habitat == world.active:
+		return world.beyond(socket_id)
+	var e := world.graph.edge(cam_habitat, socket_id)
+	if e.is_empty() or not world.is_ready_for(e["to"]):
+		return {}
+	return {"habitat": e["to"], "map": world.map_of(e)}
+
+
+func _show_views() -> void:
+	var seen := _in_view()
+	var q := get_node_or_null("/root/Quality")
+	var low: bool = q != null and q.tier_name() == "low"
+	var most := 1 if low else _views.size()
+	var screen := get_viewport().get_visible_rect().size
+	if get_viewport() is Window:
+		screen = Vector2((get_viewport() as Window).size)
+	var share := 0.6 if low else 0.85
+	var wanted := seen.slice(0, most)
+	for v in _views:                                     # keep each view on the opening it's on, if it's still wanted
+		if not wanted.any(func(w: Dictionary) -> bool: return w["key"] == v.key):
+			v.rest()
+	for w: Dictionary in wanted:
+		var use: T4DPortalView = null
+		for v in _views:
+			if v.key == w["key"]:
+				use = v
+		for v in _views:
+			if use == null and v.key == "":
+				use = v
+		use.key = w["key"]
+		use.show_through(cam, w["frame"], w["size"], w["map"], world.node_of(w["habitat"]).get("air"), Vector2i(maxi(64, int(screen.x * share)), maxi(64, int(screen.y * share))))
+
+
+func live_views() -> int:
+	return _views.filter(func(v: T4DPortalView) -> bool: return v.key != "").size()
+
+
+# ------------------------------------------------------------------ input
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		dist = clampf(dist * (0.92 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.08), 2.4, 6.5)
+		return
+	var pressed: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) or (event is InputEventScreenTouch and event.pressed)
+	var released: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed) or (event is InputEventScreenTouch and not event.pressed)
+	if pressed:
+		_press = event.position
+		_moved = false
+	elif released and _press != Vector2.INF:
+		if not _moved:
+			tap_at(event.position)
+		_press = Vector2.INF
+	elif (event is InputEventMouseMotion or event is InputEventScreenDrag) and _press != Vector2.INF:
+		if event.position.distance_to(_press) > 10.0:
+			_moved = true
+		if _moved:
+			look(event.relative)
+
+
+func look(by: Vector2) -> void:
+	if from_outside:
+		_spin -= by.x * 0.006
+		return
+	yaw -= by.x * 0.005
+	pitch = clampf(pitch - by.y * 0.003, -1.1, 0.25)
+	_since_look = 0.0
+
+
+func tap_at(on_screen: Vector2) -> void:
+	if from_outside:
+		from_outside = false
+		return
+	if cam.unproject_position(at + Vector3(0, 0.35, 0)).distance_to(on_screen) < 80.0 and cam_habitat == world.active:
+		pet.tap()
+		return
+	if cam_habitat != world.active:
+		return
+	var p := ground_under(cam.project_ray_origin(on_screen), cam.project_ray_normal(on_screen))
+	if p != Vector3.INF:
+		goal = p

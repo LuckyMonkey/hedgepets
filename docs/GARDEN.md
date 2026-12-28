@@ -158,7 +158,7 @@ out of one. Where everything stands is saved from where it really is (moved with
 room with roots through the ceiling, a jar of fireflies for a lamp and daylight down the tunnel; up to five residents
 curl up asleep on moss beds, and a tap makes one stir. The garden waits while you're down there (paused, its sounds
 muffled overhead) and every pet is back exactly where it was when you come up. `tools/checks/den_check.gd` checks the visit,
-arranging and the save rule.
+arranging and the save rule. Two old tunnels in its wall lead to the block woods and the ball woods ([HABITATS.md](HABITATS.md)).
 
 **Friends:** the 🐾 tool is gone; water does it now (see 💧). Followers keep near whatever you're looking at when you
 aren't pouring. A pet in a bucket you're carrying is out of the garden's hands until you set the bucket down. Both are

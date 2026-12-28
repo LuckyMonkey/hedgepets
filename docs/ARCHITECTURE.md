@@ -24,7 +24,7 @@ the design:
 
 | Scene | What it is | Script |
 |---|---|---|
-| `garden.tscn` | The game. The back garden, and from it the woods and the den. | `scripts/garden/garden.gd` |
+| `garden.tscn` | The game. The back garden, and from it the woods and the den (and from the den, [two more places](HABITATS.md)). | `scripts/garden/garden.gd` |
 | `main3d.tscn` | The pet viewer (also `?viewer` on the web). | `scripts/hedge_pet_3d.gd` |
 | `world_editor.tscn` | Move generated things and save it as overrides. | `scripts/world/world_editor.gd` |
 | `filmmaker.tscn` | Directs the real game to render films. | `scripts/film/filmmaker.gd` |
