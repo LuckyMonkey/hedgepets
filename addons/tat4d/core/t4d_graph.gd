@@ -54,7 +54,12 @@ func join(from: String, from_socket: String, to: String, to_socket: String) -> S
 
 func join_both(a: String, a_socket: String, b: String, b_socket: String) -> String:
 	var wrong := join(a, a_socket, b, b_socket)
-	return wrong if wrong != "" else join(b, b_socket, a, a_socket)
+	if wrong != "":
+		return wrong
+	wrong = join(b, b_socket, a, a_socket)
+	if wrong != "":
+		_edges.erase(a + "/" + a_socket)
+	return wrong
 
 
 ## Where an opening leads ({} if nowhere, or shut).

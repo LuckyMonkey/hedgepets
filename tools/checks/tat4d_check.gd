@@ -74,6 +74,7 @@ func _joins() -> void:
 	_want(g.join("d", "e", "nowhere", "w") != "", "joined to a place that isn't there")
 	_want(g.join("d", "down", "a", "e") != "", "a drop was joined to a doorway")
 	_want(g.route("a", "c").size() == 1 and g.route("a", "d").is_empty(), "the way round a loop is wrong")
+	_want(g.join_both("d", "e", "a", "w") != "" and g.edge("d", "e").is_empty(), "a failed two-way join left a one-way edge")
 	g.set_open("a", "w", false)
 	_want(g.edge("a", "w").is_empty() and g.route("a", "c").size() == 2, "a shut opening still leads somewhere")
 	print("joins: a loop, a shut door, bad joins turned down")
