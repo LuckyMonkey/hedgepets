@@ -40,6 +40,7 @@
 | Garden gameplay, economy, save, pet wishes | `docs/GARDEN.md` |
 | Garden world/props/camera | `docs/BACKYARD.md`, `docs/GARDEN.md` |
 | Woods, nursery, lore boundaries | `docs/NURSERY.md` |
+| Block woods, ball woods, rooms joined by openings | `docs/HABITATS.md`, `addons/tat4d/README.md` |
 | Pet art and materials | `docs/ART_DIRECTION.md` |
 | Animation behavior | `docs/MOTION.md` |
 | Visual and performance regression | `docs/VISUAL_REGRESSION.md`, `docs/PERFORMANCE_BASELINE.md` |

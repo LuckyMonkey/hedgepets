@@ -24,7 +24,7 @@ the design:
 
 | Scene | What it is | Script |
 |---|---|---|
-| `garden.tscn` | The game. The back garden, and from it the woods and the den. | `scripts/garden/garden.gd` |
+| `garden.tscn` | The game. The back garden, and from it the woods and the den (and from the den, [two more places](HABITATS.md)). | `scripts/garden/garden.gd` |
 | `main3d.tscn` | The pet viewer (also `?viewer` on the web). | `scripts/hedge_pet_3d.gd` |
 | `world_editor.tscn` | Move generated things and save it as overrides. | `scripts/world/world_editor.gd` |
 | `filmmaker.tscn` | Directs the real game to render films. | `scripts/film/filmmaker.gd` |
@@ -46,7 +46,8 @@ scripts/
     woods_trees.gd       which trees stand where in the woods (the look is TreeFactory's)
     distant_land.gd      the land past the woods, a 1:16 miniature drawn as the sky
       land/              its layers: terrain -> forest -> landmarks
-    elsewhere.gd         base for places you go to and come back from (woods, den)
+    elsewhere.gd         base for places you go to and come back from (woods, den, habitats)
+    habitats/            the block woods and the ball woods, on addons/tat4d (rooms joined by openings)
     garden_grab.gd       hands-on yard work (drag junk, haul, mend, wheelbarrow)
     garden_story.gd      the journal, cause-and-effect captions, introductions
     nursery.gd, porch_watcher.gd, den.gd, hideouts.gd, perches.gd, soundscape.gd, ...

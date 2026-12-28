@@ -1,7 +1,8 @@
 class_name Elsewhere
 extends Node3D
 
-## A place away from the garden that you go to and come back from: the burrow den (den.gd), the woods (woods.gd).
+## A place away from the garden that you go to and come back from: the burrow den (den.gd), the woods (woods.gd),
+## the block woods and the ball woods (habitats/).
 ## Each is built the first time you visit, far from the lawn, with its own camera, light and HUD (a title and a way
 ## back). While you're there the garden waits: its pets, game and hideouts don't process, its sun is off and its HUD
 ## hidden, and its sounds come through filtered. Pets you take along are borrowed - borrow() remembers where each one
@@ -86,7 +87,7 @@ func enter() -> void:
 	_ui.visible = true
 	set_process(true)
 	set_process_unhandled_input(true)
-	_arrive()
+	await _arrive()
 	for k in range(3):                                   # first frames drawn under the dark veil: shaders compile (the
 		await get_tree().process_frame                   # web's slow first draw) before the fade, not during it
 	create_tween().tween_property(_veil, "color:a", 0.0, 0.45)
@@ -173,15 +174,31 @@ func leave() -> void:
 	if not inside:
 		return
 	inside = false
+	fade(_put_away)
+
+
+## Straight from here to another place, all behind the dark: the garden isn't seen, or touched, on the way.
+func leave_for(other: Elsewhere) -> void:
+	if not inside:
+		return
+	inside = false
+	set_process_unhandled_input(false)
 	fade(func() -> void:
-		set_process(false)
-		set_process_unhandled_input(false)
-		_ui.visible = false
-		visible = false
-		_depart()
-		give_back()
+		_put_away(false)
+		other._veil.color.a = 1.0
+		other.enter())
+
+
+func _put_away(home := true) -> void:
+	set_process(false)
+	set_process_unhandled_input(false)
+	_ui.visible = false
+	visible = false
+	_depart()
+	give_back()
+	if home:
 		garden.camera.make_current()
-		pause_garden(false))
+		pause_garden(false)
 
 
 func fade(swap: Callable, out := 0.35, back := 0.45) -> void:
@@ -204,17 +221,14 @@ func pause_garden(on: bool) -> void:
 		garden.neighborhood.show_land(not on)            # (no need to draw the street while you're away)
 	var bus := AudioServer.get_bus_index("Master")
 	var m := muffle()
+	for i in range(AudioServer.get_bus_effect_count(bus) - 1, -1, -1):
+		if AudioServer.get_bus_effect(bus, i) is AudioEffectLowPassFilter:
+			AudioServer.remove_bus_effect(bus, i)
 	if on and m.x > 0.0:
 		var lp := AudioEffectLowPassFilter.new()
 		lp.cutoff_hz = m.x
 		AudioServer.add_bus_effect(bus, lp)
-	if on:
-		AudioServer.set_bus_volume_db(bus, m.y)
-	else:
-		for i in range(AudioServer.get_bus_effect_count(bus) - 1, -1, -1):
-			if AudioServer.get_bus_effect(bus, i) is AudioEffectLowPassFilter:
-				AudioServer.remove_bus_effect(bus, i)
-		AudioServer.set_bus_volume_db(bus, 0.0)
+	AudioServer.set_bus_volume_db(bus, m.y if on else 0.0)
 
 
 ## Take a garden pet along: remember exactly where (and how) it was.

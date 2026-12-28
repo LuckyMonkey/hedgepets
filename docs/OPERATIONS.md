@@ -10,7 +10,7 @@ Deploy only when the owner asks (AGENTS.md); this file says *how*.
 ## Running
 
 - Editor dock (`addons/hedgepets_dev`): play from any place, clickable woods map, world editor, filmmaker, checks. Doc: [DEV_ENVIRONMENT.md](DEV_ENVIRONMENT.md).
-- Start anywhere: `godot --path . -- --start=woods:<place>`.
+- Start anywhere: `godot --path . -- --start=woods:<place>`, or `--start=blocks`, `--start=ball` ([HABITATS.md](HABITATS.md)).
 - Debug coins: 🪙+ / F9 in the editor, `?debug` on the web, `-- --debug` in a terminal. Sound settings: 🔊, saved in `user://settings.cfg`.
 - **Pet viewer:** `godot --path . res://main3d.tscn`, or `go.fridge.run/hedgepets/?viewer`. ‹ › change pet, 🍃/F regrows it in the next plant, 🛠/F1 opens the developer view (`art_debug.gd`). Side-by-side tuning: `res://dev/swatches.tscn`.
 - **World editor:** `godot --path . res://world_editor.tscn` (garden) or `-- --woods=<place>`. Overrides: `world/garden_overrides.tres`, `world/woods_overrides.tres`. Docs: [WORLD_EDITOR.md](WORLD_EDITOR.md), [WORLD_ARCHITECTURE.md](WORLD_ARCHITECTURE.md).
@@ -71,7 +71,7 @@ HEDGEPETS_FRESH=1 godot --headless --audio-driver Dummy --path . --script tools/
 ## Telemetry
 
 - Web only: `Telemetry.event("name", {...})` in `scripts/telemetry.gd`. Names match `[a-z_]{1,24}`; keep data small.
-- Events include `session`, `tool`, `dig`, `sow`, `grew`, `pour`, `build`, `clear`, `woods`, `trail`, `find`, `nursery`, `resident`, `left`, `beat` (every 60 s), `say` (every toast — refusals show where people get stuck), plus frame-time samples.
+- Events include `session`, `tool`, `dig`, `sow`, `grew`, `pour`, `build`, `clear`, `woods`, `trail`, `habitat`, `find`, `nursery`, `resident`, `left`, `beat` (every 60 s), `say` (every toast — refusals show where people get stuck), plus frame-time samples.
 - The report's funnel is `HPT_FUNNEL` in the PHP.
 
 ## The contraband

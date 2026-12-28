@@ -23,7 +23,8 @@ So the tools work inside the game instead:
 - From a terminal, add `-- --debug`.
 
 **Start anywhere from a terminal:** `godot --path . res://garden.tscn -- --start=woods:pines --debug`. The places
-are trailhead, fork, hollow, ridge, creek, oak, nursery, pond, cellar and pines.
+are trailhead, fork, hollow, ridge, creek, oak, nursery, pond, cellar and pines. `--start=blocks` and `--start=ball` go to the
+block woods and the ball woods.
 
 ## If you want a real map editor too
 
