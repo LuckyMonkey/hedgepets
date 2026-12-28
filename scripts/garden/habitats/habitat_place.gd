@@ -94,7 +94,12 @@ func setup(g: Node3D) -> void:
 	cam.far = FAR
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
 	add_child(cam)
-	_corner_button("🔭", 0, func() -> void: from_outside = not from_outside)
+	_corner_button("🔭", 0, func() -> void: _step_outside(not from_outside))
+
+
+## Out to look at the whole habitat, or back in.
+func _step_outside(out: bool) -> void:
+	fade(func() -> void: from_outside = out, 0.18, 0.3)
 
 
 func _corner_button(text: String, row: int, pressed: Callable) -> void:
@@ -173,6 +178,8 @@ func _arrive() -> void:
 func _depart() -> void:
 	for v in _views:
 		v.rest()
+	goal = Vector3.INF
+	_press = Vector2.INF
 	pet.rotation = Vector3.ZERO
 	pet.walking = 0.0
 
@@ -398,7 +405,7 @@ func look(by: Vector2) -> void:
 
 func tap_at(on_screen: Vector2) -> void:
 	if from_outside:
-		from_outside = false
+		_step_outside(false)
 		return
 	if cam.unproject_position(at + Vector3(0, 0.35, 0)).distance_to(on_screen) < 80.0 and cam_habitat == world.active:
 		pet.tap()

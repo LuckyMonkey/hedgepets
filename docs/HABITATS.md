@@ -37,6 +37,7 @@ tubes.
 ```
 godot --headless --audio-driver Dummy --path . --script tools/checks/tat4d_check.gd
 HEDGEPETS_FRESH=1 godot --headless --audio-driver Dummy --path . --script tools/checks/habitat_check.gd --fixed-fps 60
+HEDGEPETS_FRESH=1 godot --headless --audio-driver Dummy --path . --script tools/checks/habitat_input_check.gd --fixed-fps 60
 godot --path . --audio-driver Dummy --resolution 540x960 --fixed-fps 30 --script tools/capture/capture_habitats.gd -- blocks out_dir
 godot --path . -- --start=blocks        # or --start=ball: straight there
 ```
