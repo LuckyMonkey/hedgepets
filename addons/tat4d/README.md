@@ -48,6 +48,25 @@ ready, and the label shows the address, the count of crossings and each opening 
 godot --path . res://addons/tat4d/examples/two_rooms/two_rooms.tscn      (WASD or arrows; Q and E look round)
 ```
 
+`two_rooms_view.tscn` is the same fixture made to be looked at, with a mouse and keys or a thumb on a phone:
+
+```
+godot --path . res://addons/tat4d/examples/two_rooms/two_rooms_view.tscn
+```
+
+- Walk with the ring (bottom left) or WASD / arrows; look round by dragging anywhere else, or Q and E.
+- The readout says which room you are in, how many crossings so far, each opening open or shut and why, and what
+  happened last. Signs over the openings say where they lead; a shut gate is grey and says why.
+- Two switches make a crossing be refused on purpose. "Take the floor away" removes the other room's colliders: it is
+  still built, it is not ready, and the gate shuts. "Leave the gates open" is the host's mistake: you walk through, the
+  world refuses, and you are put back where you last stood.
+- "Back" reloads the page without its query in a browser, and goes to the project's main scene anywhere else.
+- The camera draws in to 2.5 m at a doorway so that it fits inside the sleeve on the far side; it is as far behind you
+  just after a crossing as just before. The rooms are ruled in metre squares by the view only; the fixture's own
+  two colours and nothing else.
+
+A host opens it however it likes. HedgePets does from the web address `?tat4d=1` (its `scripts/garden/side_door.gd`).
+
 Not there yet: no view through the openings in this fixture (you see the end of the sleeve until you're through), and a
 sleeve stands where `T4DPortalView.CLEAR` wants nothing, so the two can't be used together as they are.
 
@@ -56,4 +75,6 @@ sleeve stands where `T4DPortalView.CLEAR` wants nothing, so the two can't be use
 - `tools/checks/tat4d_check.gd`: the maths, shapes and joins (no game, a second or two).
 - `tools/checks/tat4d_phase_a_check.gd`: the two rooms. Crossings turned down three ways, a hundred walked crossings, a
   fall, and the rooms never meeting. Give it `-- trace.jsonl` to keep every crossing.
+- `tools/checks/tat4d_view_check.gd`: the view, driven by touches and a mouse (ring, switches, readout, looking round), and
+  which web addresses open it. Pictures: `tools/capture/capture_tat4d_view.gd` (needs a display).
 - `tools/checks/tat4d_standalone_check.sh`: both of those in an empty project that holds only this folder.

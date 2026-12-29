@@ -13,6 +13,7 @@ Deploy only when the owner asks (AGENTS.md); this file says *how*.
 - Start anywhere: `godot --path . -- --start=woods:<place>`, or `--start=blocks`, `--start=ball` ([HABITATS.md](HABITATS.md)).
 - Debug coins: 🪙+ / F9 in the editor, `?debug` on the web, `-- --debug` in a terminal. Sound settings: 🔊, saved in `user://settings.cfg`.
 - **Pet viewer:** `godot --path . res://main3d.tscn`, or `go.fridge.run/hedgepets/?viewer`. ‹ › change pet, 🍃/F regrows it in the next plant, 🛠/F1 opens the developer view (`art_debug.gd`). Side-by-side tuning: `res://dev/swatches.tscn`.
+- **t@4D two rooms** (a test fixture, not part of the game): `godot --path . res://addons/tat4d/examples/two_rooms/two_rooms_view.tscn`, or `/hedgepets/?tat4d=1` on the web (`scripts/garden/side_door.gd` decides what an address opens). Ring or WASD to walk, drag or Q/E to look. Doc: `addons/tat4d/README.md`.
 - **World editor:** `godot --path . res://world_editor.tscn` (garden) or `-- --woods=<place>`. Overrides: `world/garden_overrides.tres`, `world/woods_overrides.tres`. Docs: [WORLD_EDITOR.md](WORLD_EDITOR.md), [WORLD_ARCHITECTURE.md](WORLD_ARCHITECTURE.md).
 - **Filmmaker:** `res://filmmaker.tscn -- --film=res://films/demo/project.tres`; render with `tools/film/film_render.sh <film> <out>`. Doc: [FILMMAKER.md](FILMMAKER.md).
 - The editor, filmmaker and benchmarks must never change how the game looks, sounds or plays.

@@ -11,6 +11,8 @@ extends "res://scripts/garden/garden/garden_camera.gd"
 ##   garden_layout -> garden_sky -> garden_plants -> garden_world -> garden_pets -> garden_camera -> garden.gd (here)
 ## all in scripts/garden/garden/. Here: the scene's state, the staged build (BUILD_STEPS), starting the game, _process.
 
+const SideDoor := preload("res://scripts/garden/side_door.gd")
+
 var _cam_yaw := {}
 var _cam_elev := {}
 var _cam_pan := {}
@@ -33,8 +35,9 @@ const BUILD_STEPS := [
 
 func _ready() -> void:
 	add_to_group("hedgepets_garden")
-	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("viewer"):
-		get_tree().change_scene_to_file.call_deferred("res://main3d.tscn")   # /hedgepets/?viewer: the pet viewer
+	var side_door := SideDoor.scene_for(str(JavaScriptBridge.eval("location.search"))) if OS.has_feature("web") else ""
+	if side_door != "":
+		get_tree().change_scene_to_file.call_deferred(side_door)             # /hedgepets/?viewer, ?tat4d=1: see side_door.gd
 		return
 	Assets.web_fonts()
 	_rng.seed = 20261008

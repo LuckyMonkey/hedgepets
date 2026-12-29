@@ -111,8 +111,7 @@ func _physics_process(delta: float) -> void:
 		return
 	tick += 1
 	world.prepare()
-	for s: T4DSocket in world.graph.sockets_of(world.active):
-		room(world.active).set_shut(s.id, gates_work and not world.is_passable(s.id))
+	_set_gates()
 	var was := traveller.global_position
 	var level := Vector3(traveller.velocity.x, 0, traveller.velocity.z).move_toward(_wish() * SPEED, PUSH * delta)
 	traveller.velocity = level + Vector3.UP * (traveller.velocity.y - GRAVITY * delta)
@@ -122,11 +121,18 @@ func _physics_process(delta: float) -> void:
 	var step := world.travel(was, traveller.global_position)
 	if not step.is_empty():
 		_carry(step)
+		_set_gates()                                     # the room it has just come into: its gates were last set when it was left
 	elif not _why.is_empty():
 		_put_back()
 	elif traveller.is_on_floor() and (world.graph.habitats[world.active]["shape"] as T4DShape).is_free(here().pose.origin, WIDE):
 		safe = here()
 	_show()
+
+
+## A gate on every opening of the room you are in that doesn't lead somewhere you can go right now.
+func _set_gates() -> void:
+	for s: T4DSocket in world.graph.sockets_of(world.active):
+		room(world.active).set_shut(s.id, gates_work and not world.is_passable(s.id))
 
 
 ## Everything about the traveller that's a place or a direction goes through the opening with it.

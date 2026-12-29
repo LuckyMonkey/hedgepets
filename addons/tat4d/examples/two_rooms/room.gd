@@ -51,6 +51,11 @@ func set_shut(socket_id: String, shut: bool) -> void:
 		(_gates[socket_id][1] as MeshInstance3D).visible = shut
 
 
+## The block that plugs an opening while it is shut (for a host that wants to paint it or hang a sign on it).
+func gate_mesh(socket_id: String) -> MeshInstance3D:
+	return _gates[socket_id][1]
+
+
 ## A wall (or the floor) with a gap for its opening, if it has one. One opening a side is all this fixture needs.
 func _side(frame: Transform3D, holes: Array) -> void:
 	var h := PITCH * 0.5
