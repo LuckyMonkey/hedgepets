@@ -18,7 +18,9 @@ extends RefCounted
 
 const URL := "/api/fruit/owned?app=hedgepets"
 const ASK_EVERY := 60.0          # seconds, signed in with something locked: a purchase shows up within a minute
-const ASK_SLOWLY := 600.0        # seconds, signed out or no answer: don't keep knocking
+const ASK_SLOWLY := 600.0        # seconds, signed out, or still no answer after a few tries: don't keep knocking
+const ASK_AGAIN := 30.0          # seconds, no answer yet: a slow device can miss the first one while the garden opens
+const ASK_AGAIN_TRIES := 5       # that many quick tries, then slowly
 ## Checks only (tools/checks/fruit_check.gd): {"who": "member" | "guest" | "", "ids": [add-on ids]} stands in for
 ## the browser and go; null is the real thing.
 static var test = null
@@ -26,6 +28,7 @@ static var _ids := PackedStringArray()
 static var _who := ""            # "member" (go answered for a signed-in player), "guest" (401), "" (no answer yet)
 static var _asked_at := -100000.0
 static var _read_at := -100000.0
+static var _tries := 0
 
 
 ## Once, when the garden starts: ask early, so the answer is there before the journal is opened.
@@ -38,6 +41,7 @@ static func ask() -> void:
 	if not OS.has_feature("web"):
 		return
 	_asked_at = Time.get_ticks_msec() / 1000.0
+	_tries += 1
 	# One request at a time, given up after 15 s. window.__hpFruit = "who|id,id": written only from a good answer or a 401.
 	var js := "(function(){try{if(window.__hpFruitBusy)return;window.__hpFruitBusy=1;var done=function(){window.__hpFruitBusy=0};" \
 		+ "var c=new AbortController();setTimeout(function(){c.abort()},15000);" \
@@ -60,7 +64,8 @@ static func unlocked(p: CharacterArtProfile) -> bool:
 	_read()
 	if _ids.has(p.dlc):
 		return true
-	if Time.get_ticks_msec() / 1000.0 - _asked_at > (ASK_EVERY if _who == "member" else ASK_SLOWLY):
+	var wait := ASK_EVERY if _who == "member" else (ASK_AGAIN if _who == "" and _tries <= ASK_AGAIN_TRIES else ASK_SLOWLY)
+	if Time.get_ticks_msec() / 1000.0 - _asked_at > wait:
 		ask()
 	return false
 
