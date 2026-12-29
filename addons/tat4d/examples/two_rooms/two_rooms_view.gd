@@ -3,7 +3,7 @@ extends "two_rooms.gd"
 ## The two rooms, made to be looked at: by someone with a mouse and keys or with a thumb on a phone, who has never
 ## seen the code. It is the same fixture (two_rooms.gd runs underneath, unchanged); this adds only what a person needs:
 ##
-## - light enough to read every face, and a sign over each opening saying where it leads;
+## - light enough to read every face, and a sign across the top of each opening saying where it leads;
 ## - a camera that follows behind and never goes through a wall (it draws in at a doorway, so that it fits in the
 ##   sleeve on the other side: the crossing is still a cut, there is no view through an opening yet);
 ## - a ring to walk with and drag-to-look, beside the keys;
@@ -71,6 +71,7 @@ func _ready() -> void:
 	crossed.connect(_on_crossed)
 	turned_back.connect(_on_turned_back)
 	opened.connect(func() -> void: print("tat4d view: open in ", world.active))
+	_look = -PI * 0.5                                    # facing amber's east door: push the ring up and you walk through it
 	super()
 
 
@@ -238,7 +239,7 @@ func _build_looking() -> void:
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.text = "Drag the ring to walk. Drag anywhere else to look round. Keys: W A S D or arrows, Q and E."
+	_hint.text = "Push the ring up to walk forward. Drag anywhere else to look round. Keys: W A S D or arrows, Q and E."
 	_hint.add_theme_color_override("font_color", INK)
 	_hint.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.9))
 	over.add_child(_hint)
@@ -318,7 +319,7 @@ func _dress(habitat: String) -> void:
 		if not e.is_empty():                             # an opening you can only come in by has nothing to announce
 			var over_it := _sign("%s\nto the %s room" % [_name(s.id), e["to"]], 44)
 			if s.kind == "walk":
-				over_it.transform = Transform3D(s.frame.basis * Basis(Vector3.UP, PI), s.frame * Vector3(0, s.size.y * 0.5 + 0.6, -0.03))
+				over_it.transform = Transform3D(s.frame.basis * Basis(Vector3.UP, PI), s.frame * Vector3(0, s.size.y * 0.5 - 0.55, -0.03))    # across the top of the opening
 			else:
 				over_it.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 				over_it.position = s.frame * Vector3(0, 0, -1.0)
@@ -338,6 +339,7 @@ func _sign(text: String, font_size: int) -> Label3D:
 	l.text = text
 	l.font_size = font_size
 	l.pixel_size = 0.007
+	l.double_sided = false                               # nothing to read from behind (the camera can be out in a sleeve, looking in)
 	l.outline_size = 12
 	l.modulate = Color.WHITE
 	l.outline_modulate = INK
