@@ -91,7 +91,10 @@ fox, eastern chipmunk, white-tailed fawn, black bear cub, striped skunk, opossum
 bobcat, spring peeper, red eft, garter snake, wild turkey, black-capped chickadee, northern cardinal, blue jay,
 American robin, mallard, barred owl, little brown bat, star-nosed mole, snowshoe hare, deer mouse, monarch
 caterpillar. Names are our own: nothing that echoes another game's or show's characters (checked 2026-10-08; e.g. no Hoot,
-Waddle, Chip, Woody, Ruby, Rascal). The roster is closed for now: polish before more animals. Some want each other: `has_<species>` counts residents (the jay wants the chipmunk to argue with).
+Waddle, Chip, Woody, Ruby, Rascal). The roster is closed for now: polish before more animals. Three more are add-on visitors, not part of
+that roster: Hedgerow (European hedgehog), Moonbeam (snowy arctic fox) and Glimmer (firefly) carry `"dlc"` in
+`species.json` and stay away until the player unlocks them with Fruit on fridge.run (`scripts/fruit_unlocks.gd`,
+[FRUIT_DLC_SHIP.md](FRUIT_DLC_SHIP.md)); the garden is whole without them. Some want each other: `has_<species>` counts residents (the jay wants the chipmunk to argue with).
 
 **Attracting more.** *Appeal* = kinds of plants grown + kinds of things built + residents. More appeal means more
 guests at once (3, up to 6) and new faces at the fence sooner (every 14 s, down to 5). Many wishes use the built things:

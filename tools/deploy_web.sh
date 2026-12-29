@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the web version and put it on fridge (go.fridge.run/hedgepets, its own container).
 #   tools/deploy_web.sh            export + upload + (re)start the container
+#   tools/deploy_web.sh --build-only   bake + export into build/web and stop: nothing leaves this machine
 # Needs: Godot 4.7.2 export templates (~/.local/share/godot/export_templates/4.7.2.stable), ssh fridge@fridge.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,6 +29,10 @@ sed -i '/href="index.apple-touch-icon.png"/d' build/web/index.html
 rm -f build/web/index.apple-touch-icon.png build/web/index.apple-touch-icon.png.import
 grep -c 'rel="apple-touch-icon"' build/web/index.html | grep -qx 1 || { echo "expected exactly one apple-touch-icon in index.html"; exit 1; }
 ls -la build/web
+if [ "${1:-}" = "--build-only" ]; then
+  echo "== --build-only: build/web is ready; not uploaded, nothing restarted, nobody told"
+  exit 0
+fi
 echo "== upload to fridge:/srv/apps/hedgepets"
 ssh fridge@fridge 'SUDO_ASKPASS=/home/fridge/.sudo-askpass sudo -A mkdir -p /srv/apps/hedgepets/web && SUDO_ASKPASS=/home/fridge/.sudo-askpass sudo -A chown -R fridge:fridge /srv/apps/hedgepets'
 rsync -a --delete build/web/ fridge@fridge:/srv/apps/hedgepets/web/

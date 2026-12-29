@@ -25,6 +25,7 @@ HEDGEPETS_FRESH=1 godot --headless --audio-driver Dummy --path . --script tools/
 
 - **Always** `--audio-driver Dummy` offscreen, or the soundscape plays through the owner's speakers. `HEDGEPETS_FRESH=1` keeps checks off the player's save.
 - Checks: `tools/*_check.gd`. The usual ones: `game_check` (core loop), `woods_check`, `motion_check`, `nursery_check` (fails if a lore name appears), `skybox_check`, `story_check`, `collect_check`, `world_editor_check`, `descriptions_check`.
+- `fruit_check`: the add-on visitors stay locked until owned and a lock never breaks the garden (no server is asked; `FruitUnlocks.test` stands in).
 - **Flaky:** `life_check` (random pet life; fails at different points even seeded). `collision_check` is borderline: baseline 110–130 of an allowed 180.
 - The owner's rule: one relevant check per change, not the whole suite.
 - **Looking at things:** `DISPLAY=:0 godot --path . --script tools/capture/capture_<x>.gd --disable-vsync` → `/tmp/hedgepets-views`. Captures: `capture_places` (woods), `capture_yard`, `capture_survey`, `capture_garden`, `capture_roster`. Judge by captures, never by "it runs".
@@ -47,7 +48,7 @@ HEDGEPETS_FRESH=1 godot --headless --audio-driver Dummy --path . --script tools/
 
 ## Deploying
 
-`tools/deploy_web.sh`:
+`tools/deploy_web.sh` (`--build-only` stops after step 2: `build/web` is made, nothing is uploaded):
 1. compiles the woods (`world/woods_compiled.scn`, under Xvfb), bakes shadows and the startup cache;
 2. exports the Web preset to `build/web` (first load ≈ 50 MB);
 3. rsyncs to `fridge:/srv/apps/hedgepets/web` and restarts the `hedgepets` nginx container (needs `ssh fridge@fridge`);
@@ -64,7 +65,9 @@ HEDGEPETS_FRESH=1 godot --headless --audio-driver Dummy --path . --script tools/
 | `/hedgepets/howto` | `src/hedgepets_howto.php` | How to play — update when a loop is final |
 | `POST /hedgepets/telemetry`, `/hedgepets/telemetry/report` (owner) | `src/hedgepets_telemetry.php` | Play events, "where are they stuck", frame times |
 
-- Tests: `ops/tests/{ply,hpf,hpt}.php` via `ops/tests/test-all.sh`.
+| `GET /api/fruit/owned?app=hedgepets` | `src/fruit.php`, catalogue `src/data/fruit_catalog.json` | Which add-on visitors the signed-in player unlocked with Fruit (`scripts/fruit_unlocks.gd` asks; 401 when signed out). Release notes: [FRUIT_DLC_SHIP.md](FRUIT_DLC_SHIP.md) |
+
+- Tests: `ops/tests/{ply,hpf,hpt,fruit}.php` via `ops/tests/test-all.sh`.
 - Deploy go: push `main`, then on fridge in `/srv/apps/go`: fetch, `sudo -A git -c safe.directory=/srv/apps/go pull --ff-only`.
 - **Caddy** (`/home/fridge/fridge-homepage/Caddyfile`, root-owned): `@hp_feedback` (feedback, howto, telemetry → go) **must stay above** `@hedgepets` (static game files behind `forward_auth realm=play`). Edit with `sudo -A tee` (keeps the inode for the bind mount), `caddy validate`, then `caddy reload`.
 
