@@ -208,3 +208,67 @@ What changed:
 Pixel checks: the garden golden views and the orbit are pixel-exact against HEAD. The woods views differ only by the
 wild pets' positions (they're 3 frames further along). Tried and dropped: building every post-load pet in slices. It
 left "still building" pets that regrafting and pointer-noticing don't expect (`yard_check`, `life_check` failed).
+
+## 2026-12-29: skybox seam, skybox culling, merged stones (`tools/perf/sky_mesh_census.gd`)
+
+Measured on the fridge: Godot 4.7.2, Mesa llvmpipe under Xvfb (2 CPUs), 540×960 window, 1080×1920 viewport, mist.
+**Software rendering: the milliseconds are only relative, and the machine was busy with other work during the
+"after" run, so they are not quoted. The counts are exact** (`RenderingServer.viewport_get_render_info`, per
+viewport). Not measured on a real GPU or a phone.
+
+What was already done (the 12 November brief asked for it, `main` had it): the sky shader skips the cubemap passes,
+the garden and woods use a flat ambient colour and no sky reflections, so Godot never updates sky radiance for them
+(`_update_sky_radiance` only runs with sky ambient or sky reflections). The cost that was left is the miniature
+itself: every frame the camera moves, the whole 1:16 world is drawn again.
+
+**The land past the woods** was 26 MultiMeshes, each with one box the size of the land: never culled, so a redraw
+sent all 1.285 M primitives whichever way the camera faced. Cut into 8 compass sectors (125 MultiMeshes, the same
+74,114 instances and 1,286,327 triangles):
+
+| Woods view (standing still, last skybox frame) | Skybox primitives before | after | Skybox draws before | after |
+|---|---|---|---|---|
+| trailhead | 1,284,435 | 528,529 | 38 | 66 |
+| fork | 1,284,627 | 907,775 | 42 | 91 |
+| ridge | 1,285,019 | 594,687 | 60 | 93 |
+| pines | 1,285,127 | 581,407 | 62 | 98 |
+| lookout | 1,284,147 | 768,643 | 41 | 86 |
+
+More draws, far fewer triangles: the right trade for a phone's vertex work, but only a real GPU can say by how much.
+
+**The garden's town** (neighbourhood skybox): 55 geometry nodes → 29, 105,563 triangles → 93,515 (the four skybox
+trees merged, the far town cut into 100 m cells so the part behind the camera isn't drawn).
+
+| Garden view (still) | Skybox draws before | after | Skybox primitives before | after | All draws before | after |
+|---|---|---|---|---|---|---|
+| overview | 0 | 1 | 0 | 5,520 | 985 | 438 |
+| south | 19 | 12 | 75,905 | 52,950 | 250 | 240 |
+| street | 46 | 16 | 93,397 | 68,636 | 156 | 151 |
+| low, looking south | 64 | 21 | 105,059 | 81,507 | 144 | 202 |
+| low, looking west | 5 | 9 | 67,759 | 25,863 | 473 | 439 |
+
+(Overview "after" shows the ground that is now under the garden: 1 draw. "Low, looking south" has more draws in
+all, probably a pet that had wandered into view (a pet is ~78 draws; not confirmed). Pets move between runs:
+compare the skybox columns and the node counts, not the totals, for views with pets in them. The same goes for the
+woods, where the main view's totals moved both ways.)
+
+**Stones.** Every RockFactory stone has its own material, so `bake_static` merged nothing: the field walls and the
+burying ground were a draw per stone and another per outline. Now one mesh per outline width
+(`RockFactory.merge`, tint per vertex). Garden: 990 mesh nodes → 464, 695 materials → 166, same 673,414
+triangles; the overview went from 985 draws to 438. **Nursery fittings** (bench, lantern, glasshouse frame, cabinet,
+hives, cold frame) merged per material: woods mesh nodes 843 → 709.
+
+**The seam.** The garden's miniature had ground only under the town, south of the garden. West, north and east the
+real lawn (a 160 m square) ended against the skybox's flat background colour: a ruled line across the horizon, plain
+on clear days (60% of days; mist hides most of it). The miniature's ground now carries on all the way round
+(`tools/capture/capture_horizon.gd`, `HEDGEPETS_WEATHER=clear`).
+
+Pixel checks (golden views captured from `main` and from this branch on the same machine): `garden_overview`,
+`garden_south`, `garden_street`, `garden_creek` and `garden_to_woods` are pixel-exact, `garden_east` differs in one
+pixel, and `garden_closeup`, `garden_pet` and `garden_wall` differ only in a band at the horizon (0.3-0.9% of
+pixels): the new ground where the line was. So the merged stones and skybox trees draw exactly as before. The woods
+views differ in under 1.1% of pixels, in finds and wild pets; whether those also differ between two runs of the same
+build was not checked here (an earlier note in this file says the wild pets do). The baseline in `tests/baseline/`
+was not refreshed.
+
+Left alone: things you can drag (their parts are reached by name), finds, signs, fireflies, pets, and the woods'
+106 loose stones (the woods merge by cell only takes plain materials).
