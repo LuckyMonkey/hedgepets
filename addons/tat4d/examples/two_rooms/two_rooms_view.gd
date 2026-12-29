@@ -373,17 +373,22 @@ func _show() -> void:
 
 
 ## In a browser, the page can read what the readout says (window.tat4d), so a test that can't read a canvas can follow
-## it: {room, crossings, last, lines, ring: [x, y, radius] as parts of the canvas}. Told again only when it changes.
+## it: {room, crossings, last, lines, at: [x, y, z] in the room, stick, ring: [x, y, radius] as parts of the canvas}.
+## Told again only when it changes (the place to the nearest metre, the stick to a tenth).
 func _tell(lines: Array) -> void:
-	var now := "%s %d %s %s" % [world.active, world.crossings, last, lines.slice(4, lines.size() - 2)]
+	var said := "%s %d %s %s" % [world.active, world.crossings, last, lines.slice(4, lines.size() - 2)]
+	var p := here().pose.origin
+	var now := "%s %s %s" % [said, p.round(), stick.snappedf(0.1)]
 	if now == _told:
 		return
+	if not _told.begins_with(said):
+		print("tat4d view: %s, %d crossings. %s" % [world.active, world.crossings, last])
 	_told = now
-	print("tat4d view: %s, %d crossings. %s" % [world.active, world.crossings, last])
 	if OS.has_feature("web"):
 		var size := get_viewport().get_visible_rect().size
 		JavaScriptBridge.eval("window.tat4d = %s" % JSON.stringify({"room": world.active, "crossings": world.crossings, "last": last,
-			"lines": lines.slice(0, lines.size() - 1), "ring": [ring_centre.x / size.x, ring_centre.y / size.y, ring_radius / size.x]}))
+			"lines": lines.slice(0, lines.size() - 1),
+			"at": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "stick": [snappedf(stick.x, 0.01), snappedf(stick.y, 0.01)], "ring": [ring_centre.x / size.x, ring_centre.y / size.y, ring_radius / size.x]}))
 
 
 func _aim() -> void:
