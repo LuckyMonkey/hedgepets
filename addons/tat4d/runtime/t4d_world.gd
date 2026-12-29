@@ -5,8 +5,12 @@ extends Node3D
 ##
 ## Every habitat is built around its own origin and stands in its own slot, far from the others, so they never meet:
 ## where a slot is means nothing. The host gives a `builder`: a Callable that takes a habitat id and returns its Node3D
-## (it may await). A crossing happens once, only into a habitat that is built, and always leaves the traveller in
+## (it may await). A crossing happens once, only into a habitat that is ready, and always leaves the traveller in
 ## exactly one habitat.
+##
+## Ready means: built, in the tree, and nothing wrong by the host's own `ready_check`, if it gives one. A host that
+## works movement out from shapes needs no more than built. A host with physics bodies must give a check that finds
+## the habitat's colliders (see T4DProbe): a habitat that is only loaded has no floor yet.
 
 signal entered(habitat: String, from: String)
 signal refused(edge_id: String, why: String)
@@ -17,10 +21,12 @@ const SLOT := 400.0
 ## The traveller changes habitat this far past the plane, once all of it is through (the portal draws that stretch).
 const COMMIT := 0.8
 
+var id := "world"                        # names this world in addresses
 var graph: T4DGraph
 var builder: Callable
+var ready_check: Callable                # optional: func(habitat: String, node: Node3D) -> String, "" or what's missing
 var active := ""
-var came := {}                           # the last crossing: {edge, map}; its source stays built
+var came := {}                           # the last crossing: {edge, map, epoch}; its source stays built
 var crossings := 0
 var _resident := {}                      # id -> {"node": Node3D (null while building), "slot": int}
 var _building := ""
@@ -30,8 +36,18 @@ func node_of(habitat: String) -> Node3D:
 	return _resident[habitat]["node"] if _resident.has(habitat) else null
 
 
+## Why a traveller can't be in this habitat yet, in words, or "" when it can.
+func why_not_ready(habitat: String) -> String:
+	var node := node_of(habitat)
+	if node == null:
+		return "not built yet"
+	if not node.is_inside_tree():
+		return "not in the world yet"
+	return ready_check.call(habitat, node) if ready_check.is_valid() else ""
+
+
 func is_ready_for(habitat: String) -> bool:
-	return node_of(habitat) != null
+	return why_not_ready(habitat) == ""
 
 
 func residents() -> Array:
@@ -63,7 +79,7 @@ func prepare(first := "") -> void:
 
 func _build(habitat: String) -> void:
 	if _resident.has(habitat):
-		while not is_ready_for(habitat):                 # it's being built already
+		while node_of(habitat) == null:                  # it's being built already
 			await built
 		return
 	var used := {}
@@ -105,6 +121,18 @@ func map_of(edge: Dictionary) -> Transform3D:
 	return T4DFrame.between(socket_frame(edge["from"], edge["from_socket"]), socket_frame(edge["to"], edge["to_socket"]))
 
 
+## The address of a pose in the scene: which habitat (the active one, unless you say) and where in its own space.
+func address_of(global: Transform3D, habitat := "") -> T4DAddress:
+	if habitat == "":
+		habitat = active
+	return T4DAddress.make(id, habitat, node_of(habitat).global_transform.affine_inverse() * global)
+
+
+## Where an address is in the scene right now (its habitat must be built).
+func placed(address: T4DAddress) -> Transform3D:
+	return node_of(address.habitat).global_transform * address.pose
+
+
 ## Through an opening (of the active habitat, unless you say) to what's on the other side: {habitat, socket, map}, or {}.
 ## The way you came in counts even if you can't go back through it.
 func beyond(socket_id: String, habitat := "") -> Dictionary:
@@ -133,14 +161,15 @@ func travel(was: Vector3, now: Vector3) -> Dictionary:
 		var e := graph.edge(active, s.id)
 		if e.is_empty():
 			continue
-		if not is_ready_for(e["to"]):
-			refused.emit(e["id"], "not built yet")
+		var why := why_not_ready(e["to"])
+		if why != "":
+			refused.emit(e["id"], why)                       # nothing has changed: the traveller is where it was
 			return {}
 		var map := map_of(e)
 		var from := active
 		active = e["to"]
-		came = {"edge": e, "map": map}
 		crossings += 1
+		came = {"edge": e, "map": map, "epoch": crossings}
 		tidy()
 		entered.emit(active, from)
 		return came
