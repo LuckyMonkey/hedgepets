@@ -48,23 +48,8 @@ func _forest(world: Node3D) -> void:
 	ball.height = 2.0
 	ball.radial_segments = 6
 	ball.rings = 3
-	for pair: Array in [[cone, cones], [ball, balls]]:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = pair[0]
-		mm.instance_count = pair[1].size()
-		for i in pair[1].size():
-			mm.set_instance_transform(i, pair[1][i][0])
-			mm.set_instance_color(i, pair[1][i][1])
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.roughness = 1.0
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mm
-		node.material_override = m
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world.add_child(node)
+	_forest_pieces(world, cone, cones, "FarCones")
+	_forest_pieces(world, ball, balls, "FarBalls")
 	await _dense_forest(world)
 	await _near_forest(world)
 	await _endless_woods(world)
@@ -144,11 +129,18 @@ func _leafy_crowns(world: Node3D, items: Array, label: String, kind := "oak") ->
 		(leaves[sheet] as Array).append_array(TreeFactory.far_crown(kind, palette, n % TreeFactory.VARIANTS, fit, tint))
 		n += 1
 	var cards := 0
-	for node in TreeFactory.leaf_nodes(leaves):
-		node.name = "%s_%s" % [label, node.name]
-		(node as MultiMeshInstance3D).multimesh.custom_aabb = AABB(Vector3(-470.0, -20.0, -470.0), Vector3(940.0, 100.0, 940.0))
-		cards += (node as MultiMeshInstance3D).multimesh.instance_count
-		world.add_child(node)
+	# (leaf cards grow up to 1.35x with distance and lean in the wind: the box allows for both)
+	var card_box := AABB(Vector3(-1.0, -0.3, -1.0), Vector3(2.0, 2.0, 2.0))
+	for sheet: String in leaves:
+		var sectors := _by_sector(leaves[sheet])
+		for k in sectors.size():
+			if (sectors[k] as Array).is_empty():
+				continue
+			for node in TreeFactory.leaf_nodes({sheet: sectors[k]}):
+				node.name = "%s_%s_%d" % [label, node.name, k]
+				(node as MultiMeshInstance3D).multimesh.custom_aabb = _items_box(sectors[k], card_box)
+				cards += (node as MultiMeshInstance3D).multimesh.instance_count
+				world.add_child(node)
 	return cards
 
 
@@ -450,23 +442,66 @@ func _forest_multimesh(world: Node3D, mesh: Mesh, items: Array, label: String) -
 	items = items.filter(func(it: Array) -> bool:
 		var o: Vector3 = (it[0] as Transform3D).origin
 		return toy_clear(Vector2(o.x, o.z)))
+	_forest_pieces(world, mesh, items, label)
+
+
+## A forest layer covers the whole horizon, and a MultiMesh is culled as one thing. With one box around the whole land
+## every instance of every layer went to the GPU each time the sky was redrawn, whichever way the camera faced
+## (tools/perf/sky_mesh_census.gd: 1.29 M triangles a redraw). So each layer is cut into compass sectors seen from the
+## middle of the woods (the sky camera never leaves it by more than a few units), each with a box of its own, and only
+## the sectors in view are drawn. The same instances, mesh and material: the picture is the same.
+const FOREST_SECTORS := 8
+const SECTOR_MIN_TRIANGLES := 6000                # a smaller layer stays whole: there a draw call costs more than it saves
+
+
+func _by_sector(items: Array) -> Array:
+	var out: Array = []
+	for k in FOREST_SECTORS:
+		out.append([])
+	for it: Array in items:
+		var o: Vector3 = (it[0] as Transform3D).origin
+		var turn := (atan2(o.z + 2.6, o.x) + PI) / TAU      # 0..1 round the middle of the woods
+		(out[clampi(int(turn * FOREST_SECTORS), 0, FOREST_SECTORS - 1)] as Array).append(it)
+	return out
+
+
+## The box round these instances of a mesh whose own box is `mesh_box`.
+func _items_box(items: Array, mesh_box: AABB) -> AABB:
+	var box: AABB = (items[0][0] as Transform3D) * mesh_box
+	for it: Array in items:
+		box = box.merge((it[0] as Transform3D) * mesh_box)
+	return box
+
+
+func _forest_pieces(world: Node3D, mesh: Mesh, items: Array, label: String) -> void:
 	if items.is_empty():
 		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = items.size()
-	mm.custom_aabb = AABB(Vector3(-470.0, -20.0, -470.0), Vector3(940.0, 100.0, 940.0))
-	for i in items.size():
-		mm.set_instance_transform(i, items[i][0])
-		mm.set_instance_color(i, items[i][1])
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 1.0
-	var node := MultiMeshInstance3D.new()
-	node.name = label
-	node.multimesh = mm
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(node)
+	var triangles := 0
+	for surf in range(mesh.get_surface_count()):
+		var arrays := mesh.surface_get_arrays(surf)
+		var index = arrays[Mesh.ARRAY_INDEX]
+		triangles += ((index as PackedInt32Array).size() if index != null and not (index as PackedInt32Array).is_empty() else (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+	var whole := triangles * items.size() < SECTOR_MIN_TRIANGLES
+	var pieces: Array = [items] if whole else _by_sector(items)
+	for k in pieces.size():
+		var part: Array = pieces[k]
+		if part.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = part.size()
+		mm.custom_aabb = _items_box(part, mesh.get_aabb())
+		for i in part.size():
+			mm.set_instance_transform(i, part[i][0])
+			mm.set_instance_color(i, part[i][1])
+		var node := MultiMeshInstance3D.new()
+		node.name = label if whole else "%s_%d" % [label, k]
+		node.multimesh = mm
+		node.material_override = material
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(node)

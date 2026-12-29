@@ -233,6 +233,7 @@ func _build(root: Node3D) -> void:
 				ground.set_color(c)
 				ground.set_normal(Vector3.UP)
 				ground.add_vertex(v + Vector3(0, -0.03, 0))
+	_ground_skirt(ground)
 	var gm := MeshInstance3D.new()
 	gm.mesh = ground.commit()
 	var gmat := ShaderMaterial.new()                 # the garden lawn's grain, mown stripes, darker verges
@@ -311,25 +312,40 @@ func _build(root: Node3D) -> void:
 	for k in range(7):                                # the hills, blue with distance (the fog does that)
 		_blob(far, rng.randf_range(80.0, 140.0), Vector3(-450.0 + k * 150.0, -30.0, rng.randf_range(330.0, 420.0)), Color("6a7a5a"), 0.5)
 	for g: Node3D in [near, street, far]:
-		_bake_painted(g)
+		var painted := _bake_painted(g, 100.0 if g == far else 0.0)   # (the town: by the square, so what is out of view isn't drawn)
 		GardenProps.bake_static(g)                     # (whatever isn't plain paint: one mesh per material)
+		for n: MeshInstance3D in painted:              # (added after: bake_static would make one mesh of them again)
+			g.add_child(n)
 
 
 ## The plain-paint parts of a group (every _m colour) as ONE mesh, the colour carried per vertex: dozens of colours
 ## were dozens of draws, every frame the skybox renders. Same colours (sRGB vertex colour = the albedo it replaces).
-func _bake_painted(g: Node3D) -> void:
+## With `cell` (metres) the group becomes one such mesh per square of ground instead: a single mesh the size of the
+## town is never culled, so all of it was sent to the GPU on every redraw even with the camera facing the other way.
+## Returns the meshes; the caller adds them to the group.
+func _bake_painted(g: Node3D, cell := 0.0) -> Array[MeshInstance3D]:
 	var painted := {}
 	for m: StandardMaterial3D in _mats.values():
 		painted[m] = true
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var index := PackedInt32Array()
+	var chunks := {}                                  # square of ground -> [verts, normals, colors, index]
+	var order: Array = []
 	var inv := g.global_transform.affine_inverse()
 	for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh == null or not painted.has(mi.material_override) or mi.material_overlay != null:
 			continue
 		var xf: Transform3D = inv * mi.global_transform
+		var at := Vector2i.ZERO
+		if cell > 0.0:
+			at = Vector2i(floori(xf.origin.x / cell), floori(xf.origin.z / cell))
+			if mi.mesh.get_aabb().size.x * xf.basis.get_scale().x > cell * 1.5:
+				at = Vector2i(1000000, 0)                 # (the hills: far bigger than a square, kept together)
+		if not chunks.has(at):
+			chunks[at] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedInt32Array()]
+			order.append(at)
+		var verts: PackedVector3Array = chunks[at][0]
+		var normals: PackedVector3Array = chunks[at][1]
+		var colors: PackedColorArray = chunks[at][2]
+		var index: PackedInt32Array = chunks[at][3]
 		var nb := xf.basis.inverse().transposed()
 		var c: Color = (mi.material_override as StandardMaterial3D).albedo_color
 		for surf in range(mi.mesh.get_surface_count()):
@@ -347,25 +363,63 @@ func _bake_painted(g: Node3D) -> void:
 			else:
 				for k: int in idx:
 					index.append(base + k)
+		chunks[at] = [verts, normals, colors, index]
 		mi.get_parent().remove_child(mi)
 		mi.queue_free()
-	if verts.is_empty():
-		return
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = index
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var made: Array[MeshInstance3D] = []
+	if order.is_empty():
+		return made
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
 	m.roughness = 1.0
 	m.metallic_specular = 0.0
-	var out := MeshInstance3D.new()
-	out.name = "Painted"
-	out.mesh = mesh
-	out.material_override = m
-	g.add_child(out)
+	for at: Vector2i in order:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = chunks[at][0]
+		arrays[Mesh.ARRAY_NORMAL] = chunks[at][1]
+		arrays[Mesh.ARRAY_COLOR] = chunks[at][2]
+		arrays[Mesh.ARRAY_INDEX] = chunks[at][3]
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var out := MeshInstance3D.new()
+		out.name = "Painted" if order.size() == 1 else "Painted_%d_%d" % [at.x, at.y]
+		out.mesh = mesh
+		out.material_override = m
+		made.append(out)
+	return made
+
+
+## The ground on past the edges of what was built: west, north and east of the garden, and beyond the town. The
+## garden's real lawn is a square 160 m across and the yards above stop 300 m out; past both there was no ground in
+## the skybox at all, only its flat background colour, so on a clear day the far edge of the lawn showed as a ruled
+## line across the horizon between the trees (and the yards' own north edge as a wedge beside it). Coarse squares,
+## no random numbers (the town's stay as they were); neighborhood_ground.gdshader paints them as rough grass.
+const LAND_REACH := 900.0                         # metres: 4% of the ground's colour is left through the clearest air
+
+
+func _ground_skirt(ground: SurfaceTool) -> void:
+	var c := Color("8f9d55")
+	var rects: Array = [
+		[Vector2(-300.0, -300.0), Vector2(300.0, 8.0), 50.0],                        # under and around the garden
+		[Vector2(-LAND_REACH, -LAND_REACH), Vector2(-300.0, LAND_REACH), 100.0],      # west
+		[Vector2(300.0, -LAND_REACH), Vector2(LAND_REACH, LAND_REACH), 100.0],        # east
+		[Vector2(-300.0, -LAND_REACH), Vector2(300.0, -300.0), 100.0],                # north
+		[Vector2(-300.0, 328.0), Vector2(300.0, LAND_REACH), 100.0],                  # south, behind the town
+	]
+	for rect: Array in rects:
+		var lo: Vector2 = rect[0]
+		var hi: Vector2 = rect[1]
+		var nx := maxi(1, roundi((hi.x - lo.x) / float(rect[2])))
+		var nz := maxi(1, roundi((hi.y - lo.y) / float(rect[2])))
+		for j in range(nz):
+			for i in range(nx):
+				var x0 := lerpf(lo.x, hi.x, float(i) / nx)
+				var x1 := lerpf(lo.x, hi.x, float(i + 1) / nx)
+				var z0 := lerpf(lo.y, hi.y, float(j) / nz)
+				var z1 := lerpf(lo.y, hi.y, float(j + 1) / nz)
+				for v: Vector3 in [Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1)]:
+					ground.set_color(c)
+					ground.set_normal(Vector3.UP)
+					ground.add_vertex(v + Vector3(0, -0.03, 0))

@@ -38,8 +38,12 @@ void fragment() {
 	float g = texture(detail, p * detail_scale).r;
 	float g2 = texture(detail, p * detail_scale * 0.41 + vec2(0.31, 0.77)).r;
 	base *= mix(1.0, g * g2 * 1.55, 0.55);
+	// The yards are south of the garden (z >= 8). Everywhere else the ground runs on from the far edges of the
+	// garden's own lawn (80 m out) as rough grass: no mown stripes, no worn patches. Out past the lawn's corners the
+	// two meet over a dozen metres, not on a line.
+	float town = step(8.0, p.y) * mix(1.0, smoothstep(8.0, 20.0, p.y), smoothstep(80.0, 95.0, abs(p.x)));
 	// mown stripes in the yards (between the garden's back fence and the sidewalk, and across the road)
-	float yard = (1.0 - smoothstep(27.5, 28.6, p.y)) + smoothstep(39.3, 40.2, p.y);
+	float yard = ((1.0 - smoothstep(27.5, 28.6, p.y)) + smoothstep(39.3, 40.2, p.y)) * town;
 	float stripe = step(0.5, fract(p.x / (stripe_width * 2.0)));
 	base *= 1.0 + (stripe - 0.5) * 2.0 * stripe_strength * yard;
 	// verges: longer, darker grass along the yard fences (x = +-6.6) and the sidewalk's edges
@@ -50,8 +54,8 @@ void fragment() {
 	// next door's yards meet the real lawn of the white house's yard (garden.gd, x -6.4..6.4) at its side fences:
 	// match that lawn - a touch brighter and warmer, and its bald, worn patches, big enough to survive the blur
 	float near_yard = 1.0 - smoothstep(26.0, 28.5, p.y);
-	base *= mix(vec3(1.0), vec3(1.1, 1.13, 1.0), near_yard);
-	float bald = smoothstep(0.66, 0.8, noise(p * 0.32 + 41.0)) * near_yard;
+	base *= mix(vec3(1.0), vec3(1.1, 1.13, 1.0), near_yard);   // (the rough grass too: it meets the same lawn)
+	float bald = smoothstep(0.66, 0.8, noise(p * 0.32 + 41.0)) * near_yard * town;
 	base = mix(base, vec3(0.36, 0.3, 0.17), bald * 0.45);
 	ALBEDO = base;
 	ROUGHNESS = 1.0;

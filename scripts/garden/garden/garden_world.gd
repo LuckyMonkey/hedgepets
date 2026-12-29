@@ -315,12 +315,14 @@ func _tree_wall() -> void:
 		else:
 			_tree(at, h, palettes[r.randi() % palettes.size()], ["hedgeoak", "hedgemaple"][r.randi() % 2], true)
 		_limbs_loose = false
-		if behind_houses:                                 # real things draw over the skybox: these stand behind next door's
-			var made: Array = []                          # houses, so they're moved into it (built the same, same numbers)
-			for i in range(before, get_child_count()):
-				made.append(get_child(i))
+		if behind_houses and foliage_precision() != "full":   # real things draw over the skybox: these stand behind next
+			var made: Array = []                          # door's houses, so they're moved into it (built the same, same
+			for i in range(before, get_child_count()):    # numbers). Usually all at once, merged (_adopt_loose below);
+				if get_child(i) != _loose_limbs:          # in the "half" experiment the crowns still go one by one.
+					made.append(get_child(i))
 			for n: Node3D in made:
 				neighborhood.adopt(n)
+	_adopt_loose()
 
 
 ## Past the back fence on the left: an old New England burying ground. Slate stones in uneven rows inside a low

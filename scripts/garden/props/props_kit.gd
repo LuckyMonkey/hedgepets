@@ -135,7 +135,8 @@ static func root(parent: Node3D, name: String, at: Vector3, yaw_deg: float) -> N
 
 
 ## Merge every mesh under `r` (static scenery: walls, stones, fences) into one mesh per material, keeping each
-## part's outline. Hundreds of draw calls become a handful; nothing looks different.
+## part's outline. Hundreds of draw calls become a handful; nothing looks different. RockFactory's stones, which each
+## have a material of their own, become one mesh per outline (RockFactory.merge).
 static func bake_static(r: Node3D) -> Node3D:
 	var groups := {}                 # material -> [SurfaceTool, overlay]
 	var parts: Array = []
@@ -147,7 +148,13 @@ static func bake_static(r: Node3D) -> Node3D:
 		if n is MeshInstance3D and n != r:
 			parts.append(n)
 	var inv := r.global_transform.affine_inverse()
+	var stones := {}                 # outline -> the RockFactory stones with it (each has a material of its own)
 	for mi: MeshInstance3D in parts:
+		if RockFactory.is_stone(mi):
+			if not stones.has(mi.material_overlay):
+				stones[mi.material_overlay] = []
+			(stones[mi.material_overlay] as Array).append(mi)
+			continue
 		var key: Material = mi.material_override
 		if not groups.has(key):
 			var st := SurfaceTool.new()
@@ -156,6 +163,9 @@ static func bake_static(r: Node3D) -> Node3D:
 		var xf: Transform3D = inv * mi.global_transform
 		for surf in range(mi.mesh.get_surface_count()):
 			(groups[key][0] as SurfaceTool).append_from(mi.mesh, surf, xf)
+	var stone_meshes := {}
+	for overlay in stones:           # (before the parts go: merging reads where each stone stands and its tint)
+		stone_meshes[overlay] = RockFactory.merge(stones[overlay], inv)
 	for mi: MeshInstance3D in parts:
 		mi.get_parent().remove_child(mi)
 		mi.queue_free()
@@ -165,6 +175,51 @@ static func bake_static(r: Node3D) -> Node3D:
 		merged.mesh = st.commit()
 		merged.material_override = key
 		merged.material_overlay = groups[key][1]
+		r.add_child(merged)
+	for overlay in stone_meshes:
+		var merged := MeshInstance3D.new()
+		merged.name = "Stones"
+		merged.mesh = stone_meshes[overlay]
+		merged.material_override = RockFactory.merged_material()
+		merged.material_overlay = overlay
+		r.add_child(merged)
+	return r
+
+
+## bake_static for a thing whose parts differ in outline or shadow: one mesh per material AND outline AND shadow
+## setting, so every part keeps exactly its own (bake_static gives a material's parts the outline of the first).
+## Parts drawn with transparency are left as they are: those are sorted back to front one by one, and merged they
+## would sort as one. Lights and anything else under `r` stay.
+static func bake_parts(r: Node3D) -> Node3D:
+	var groups := {}                 # material, outline, shadow -> [SurfaceTool, material, overlay, shadow]
+	var order: Array = []
+	var parts: Array = []
+	for mi: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false):
+		var m := mi.material_override as BaseMaterial3D
+		if mi.mesh == null or m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mi.get_script() != null:
+			continue
+		parts.append(mi)
+	var inv := r.global_transform.affine_inverse()
+	for mi: MeshInstance3D in parts:
+		var key := "%d_%d_%d" % [mi.material_override.get_instance_id(), mi.material_overlay.get_instance_id() if mi.material_overlay else 0, mi.cast_shadow]
+		if not groups.has(key):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			groups[key] = [st, mi.material_override, mi.material_overlay, mi.cast_shadow]
+			order.append(key)
+		var xf: Transform3D = inv * mi.global_transform
+		for surf in range(mi.mesh.get_surface_count()):
+			(groups[key][0] as SurfaceTool).append_from(mi.mesh, surf, xf)
+	for mi: MeshInstance3D in parts:
+		mi.get_parent().remove_child(mi)
+		mi.queue_free()
+	for key: String in order:
+		var g: Array = groups[key]
+		var merged := MeshInstance3D.new()
+		merged.mesh = (g[0] as SurfaceTool).commit()
+		merged.material_override = g[1]
+		merged.material_overlay = g[2]
+		merged.cast_shadow = g[3]
 		r.add_child(merged)
 	return r
 

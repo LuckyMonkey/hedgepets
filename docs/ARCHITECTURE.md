@@ -139,6 +139,17 @@ Walking gives true parallax: near hills slide, far mountains barely move. It onl
 The owner calls it a very important feature: check it after any change near it
 (`tools/checks/skybox_check.gd`, `tools/capture/capture_land_layers.gd` to find which piece is which).
 
+What a redraw costs is what the miniature camera can see, so the miniatures are built in pieces it can cull: the
+land's forest layers are cut into 8 compass sectors, each with its own box (`land_forest.gd` `_forest_pieces`), and
+the garden's far town is merged per 100 m cell (`neighborhood.gd` `_bake_painted`). One mesh for a whole ring of
+forest is one draw but is never culled: it cost every triangle on every redraw, whichever way you looked.
+
+The garden's miniature (`neighborhood.gd`) must cover everything past the real lawn, all the way round. The lawn is a
+160 m square; the miniature's ground carries on from it in every direction (`_ground_skirt`, rough grass out to the
+haze). Where it once stopped, the lawn's far edge showed as a straight line against the flat backdrop colour
+(`tools/capture/capture_horizon.gd` looks over the fence in eight directions; run it with `HEDGEPETS_WEATHER=clear`,
+the weather with the least haze to hide in).
+
 ## Pets
 
 `HedgePetNode` builds a pet from its `CharacterArtProfile` (regions, face anchors, foliage) in slices

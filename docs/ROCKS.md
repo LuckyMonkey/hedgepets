@@ -13,6 +13,12 @@ archetype and saves it with the `save_archetype` Inspector toggle.
 4. Pull at most three sharp points inward for restrained weathering; no spikes or slivers are accepted.
 5. Put grain, cracks, lichen, and restrained colour variation in the shared `shaders/rock.gdshader` material.
 
+Each stone has a material of its own (its tint), so stones never merge by material. Stones that never move (the
+field walls, the burying ground) are merged by `RockFactory.merge` instead, through `GardenProps.bake_static`: each
+vertex carries its stone's tint, and `shaders/rock_merged.gdshader` reads it (both shaders share
+`shaders/rock_common.gdshaderinc`). A wall is two draws (stones, outlines), not two per stone. Stones that can be
+picked up, and the woods' stones, are still their own nodes.
+
 The hull has no added detail during variation. `make()` returns the mesh with its bottom at y=0; callers apply ground
 placement and sink. Wall/cap/stepping stones enforce y >= 40% of horizontal width; ledge/outcrop pieces enforce y >=
 25%.

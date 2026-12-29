@@ -68,6 +68,63 @@ static func material(tint: Color) -> ShaderMaterial:
 	return m
 
 
+## Whether a node is one of these stones (its material came from material()).
+static func is_stone(mi: MeshInstance3D) -> bool:
+	var m := mi.material_override as ShaderMaterial
+	return m != null and _rock_shader != null and m.shader == _rock_shader and mi.mesh != null
+
+
+static var _merged_material: ShaderMaterial
+
+
+## The one material every merged mesh of stones shares (see merge).
+static func merged_material() -> ShaderMaterial:
+	if _merged_material == null:
+		_merged_material = ShaderMaterial.new()
+		_merged_material.shader = load("res://shaders/rock_merged.gdshader")
+		_merged_material.set_shader_parameter("tint", Color.WHITE)
+	return _merged_material
+
+
+## Stones that never move, as one mesh. Each stone has a material of its own (its tint), so merging by material
+## (GardenProps.bake_static) made a mesh of every stone: a field wall was a draw for every stone and another for every
+## outline. Here each vertex carries its stone's tint instead (rock_merged.gdshader reads it), and a wall is one draw
+## that looks as it did. (Grain and lichen go by the node's origin, which bake_static had already made the group's.)
+## `inv` takes world space to the space of the node the mesh will hang from.
+static func merge(stones: Array, inv: Transform3D) -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var tints := PackedFloat32Array()              # CUSTOM0: the stone's tint, three floats a vertex
+	for mi: MeshInstance3D in stones:
+		var xf: Transform3D = inv * mi.global_transform
+		var turn := xf.basis.inverse().transposed()
+		# (as written, not made linear: the Compatibility renderer, the only one this game uses, hands the shader a
+		# source_color uniform unchanged, and a stone merged this way measures the same as one drawn alone)
+		var tint: Color = (mi.material_override as ShaderMaterial).get_shader_parameter("tint")
+		for surf in range(mi.mesh.get_surface_count()):
+			var a := mi.mesh.surface_get_arrays(surf)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var c = a[Mesh.ARRAY_COLOR]
+			var index = a[Mesh.ARRAY_INDEX]
+			var order: PackedInt32Array = index if index != null and not (index as PackedInt32Array).is_empty() else PackedInt32Array(range(v.size()))
+			for i: int in order:
+				vertices.append(xf * v[i])
+				normals.append((turn * n[i]).normalized())
+				colors.append((c as PackedColorArray)[i] if c != null and (c as PackedColorArray).size() == v.size() else Color.WHITE)
+				tints.append(tint.r); tints.append(tint.g); tints.append(tint.b)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_CUSTOM0] = tints
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return mesh
+
+
 static func triangle_count(role: String, seed := 1) -> int:
 	var d := archetype(role)
 	var aspect := _v3(d.get("aspect", [1.0, 1.0, 1.0]))

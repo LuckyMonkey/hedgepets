@@ -302,8 +302,12 @@ func _limb(a: Vector3, b: Vector3, r0: float, r1: float, m: Material) -> MeshIns
 	node.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
 	node.material_override = m
 	node.material_overlay = GardenProps.hull(0.02)
-	if _limbs_loose:                                     # (trees going into the skybox: neighborhood.adopt takes them whole)
-		add_child(node)
+	if _limbs_loose:                                     # (trees going into the skybox: _adopt_loose merges and hands them over)
+		if _loose_limbs == null:
+			_loose_limbs = Node3D.new()
+			_loose_limbs.name = "Limbs_skybox"
+			add_child(_loose_limbs)
+		_loose_limbs.add_child(node)
 		return node
 	var c := Vector2i(floori((a.x + b.x) * 0.5 / LIMB_CELL), floori((a.z + b.z) * 0.5 / LIMB_CELL))
 	if not _limb_patches.has(c):
@@ -320,6 +324,8 @@ func _limb(a: Vector3, b: Vector3, r0: float, r1: float, m: Material) -> MeshIns
 const LIMB_CELL := 24.0
 var _limb_patches := {}
 var _limbs_loose := false
+var _loose_limbs: Node3D                          # the limbs of the trees that go into the skybox
+var _loose_crowns: Array = []                     # and their crowns: [[holder, leaf buffer], ...]
 
 
 func _merge_limbs() -> void:
@@ -337,7 +343,10 @@ var _crown_patches := {}                          # cell -> [[holder, leaf buffe
 
 
 func _crown(holder: Node3D, at: Vector3) -> void:
-	if _limbs_loose or foliage_precision() != "full":
+	if foliage_precision() != "full":
+		return
+	if _limbs_loose:
+		_loose_crowns.append([holder, last_leaves])
 		return
 	var c := Vector2i(floori(at.x / CROWN_CELL), floori(at.z / CROWN_CELL))
 	if not _crown_patches.has(c):
@@ -364,46 +373,67 @@ func _coarse(m: Mesh) -> Mesh:
 
 func _merge_crowns() -> void:
 	for c: Vector2i in _crown_patches:
-		var masses := {}                              # material -> SurfaceTool
-		var leaves := {}                              # material -> PackedFloat32Array
-		for item: Array in _crown_patches[c]:
-			var holder: Node3D = item[0]
-			var mass: MeshInstance3D = holder.get_child(0)
-			var key: Material = mass.material_override
-			if not masses.has(key):
-				masses[key] = SurfaceTool.new()
-				(masses[key] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
-			(masses[key] as SurfaceTool).append_from(_coarse(mass.mesh), 0, holder.transform * mass.transform)
-			var lm: Material = (holder.get_child(1) as MultiMeshInstance3D).material_override
-			if not leaves.has(lm):
-				leaves[lm] = PackedFloat32Array()
-			leaves[lm].append_array(item[1])
-			remove_child(holder)
-			holder.queue_free()
-		var patch := Node3D.new()
-		patch.name = "Crowns_%d_%d" % [c.x, c.y]
-		add_child(patch)
-		for key: Material in masses:
-			var mi := MeshInstance3D.new()
-			mi.mesh = (masses[key] as SurfaceTool).commit()
-			mi.material_override = key
-			patch.add_child(mi)
-		for lm: Material in leaves:
-			var buf: PackedFloat32Array = leaves[lm]
-			if buf.is_empty():
-				continue
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_colors = true
-			mm.use_custom_data = true
-			mm.mesh = _leaf_quad()
-			mm.instance_count = buf.size() / 20
-			mm.buffer = buf
-			var node := MultiMeshInstance3D.new()
-			node.multimesh = mm
-			node.material_override = lm
-			patch.add_child(node)
+		_crown_patch(_crown_patches[c], "Crowns_%d_%d" % [c.x, c.y])
 	_crown_patches.clear()
+
+
+## One patch of crowns ([[holder, leaf buffer], ...]) as a node: a mesh per mass colour, a MultiMesh per leaf sheet.
+## `coarse`: the masses at half resolution (the garden's own trees; see _coarse).
+func _crown_patch(items: Array, patch_name: String, coarse := true) -> Node3D:
+	var masses := {}                              # material -> SurfaceTool
+	var leaves := {}                              # material -> PackedFloat32Array
+	for item: Array in items:
+		var holder: Node3D = item[0]
+		var mass: MeshInstance3D = holder.get_child(0)
+		var key: Material = mass.material_override
+		if not masses.has(key):
+			masses[key] = SurfaceTool.new()
+			(masses[key] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+		(masses[key] as SurfaceTool).append_from(_coarse(mass.mesh) if coarse else mass.mesh, 0, holder.transform * mass.transform)
+		var lm: Material = (holder.get_child(1) as MultiMeshInstance3D).material_override
+		if not leaves.has(lm):
+			leaves[lm] = PackedFloat32Array()
+		leaves[lm].append_array(item[1])
+		remove_child(holder)
+		holder.queue_free()
+	var patch := Node3D.new()
+	patch.name = patch_name
+	add_child(patch)
+	for key: Material in masses:
+		var mi := MeshInstance3D.new()
+		mi.mesh = (masses[key] as SurfaceTool).commit()
+		mi.material_override = key
+		patch.add_child(mi)
+	for lm: Material in leaves:
+		var buf: PackedFloat32Array = leaves[lm]
+		if buf.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = _leaf_quad()
+		mm.instance_count = buf.size() / 20
+		mm.buffer = buf
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.material_override = lm
+		patch.add_child(node)
+	return patch
+
+
+## The trees behind next door's houses stand in the skybox (neighborhood.adopt), where everything is drawn again each
+## time the camera moves. Loose, each limb was two draws (the limb, its ink hull) and each crown two more: four trees
+## were sixty draws. Merged like the garden's own trees they are a mesh per bark and per mass colour and a MultiMesh
+## per leaf sheet. The same limbs, leaves and masses (the masses at full resolution: from over the back fence a
+## skybox crown's outline is its mass, and at half resolution the tiers of a conifer visibly shrank).
+func _adopt_loose() -> void:
+	if _loose_limbs != null:
+		neighborhood.adopt(GardenProps.bake_static(_loose_limbs))
+		_loose_limbs = null
+	if not _loose_crowns.is_empty():
+		neighborhood.adopt(_crown_patch(_loose_crowns, "Crowns_skybox", false))
+		_loose_crowns.clear()
 
 
 ## A big broadleaf tree: a leaning trunk, a few branches forking up and out, a leaf clump at each branch end.

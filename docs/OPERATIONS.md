@@ -29,7 +29,7 @@ HEDGEPETS_FRESH=1 godot --headless --audio-driver Dummy --path . --script tools/
 - The owner's rule: one relevant check per change, not the whole suite.
 - **Looking at things:** `DISPLAY=:0 godot --path . --script tools/capture/capture_<x>.gd --disable-vsync` → `/tmp/hedgepets-views`. Captures: `capture_places` (woods), `capture_yard`, `capture_survey`, `capture_garden`, `capture_roster`. Judge by captures, never by "it runs".
 - **Golden regression:** `tools/capture/golden_capture.gd` + `tools/capture/image_compare.py`; see [VISUAL_REGRESSION.md](VISUAL_REGRESSION.md). Never refresh a baseline silently. (On the owner's laptop numpy isn't installed, so `image_compare.py` fails; PIL works.)
-- **Hitches / benchmarks:** `tools/perf/hitch_trace.gd`, `tools/perf/bench_world.sh` (`--gpu` for frame times). Docs: [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md), [MAP_COMPILATION_BENCHMARK.md](MAP_COMPILATION_BENCHMARK.md).
+- **Hitches / benchmarks:** `tools/perf/hitch_trace.gd`, `tools/perf/bench_world.sh` (`--gpu` for frame times). Counting what is drawn (mesh nodes, materials, draw calls and primitives per view, the skybox's own share): `tools/perf/sky_mesh_census.gd`. Docs: [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md), [MAP_COMPILATION_BENCHMARK.md](MAP_COMPILATION_BENCHMARK.md).
 - **No X for agents:** the laptop has no system Xvfb and no sudo; a private copy lives in `~/work/xvfb-local/root` (PATH + LD_LIBRARY_PATH; `deploy_web.sh` sets it up). Codex's sandbox can't open X: Claude renders captures on a private Xvfb (`:77`) and hands Codex the PNGs (`codex exec -i a.png -i b.png -- "prompt"`).
 
 ## Traps

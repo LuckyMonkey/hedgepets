@@ -60,28 +60,32 @@ func _build() -> void:
 	var dark := GardenProps.mat("nurseryiron", Color("2e2c28"), 0.7)
 	var clay := GardenProps.mat("terracotta", Color("b46a44"))
 	var stem := GardenProps.mat("stemgreen", Color("4a6a36"))
+	# What never moves here (the bench and what stands on it, the stacked pots, the water butt, and each of the
+	# glasshouse, cabinet, hives and cold frame below) is merged once built: GardenProps.bake_parts, a mesh per
+	# material and outline, where every loose part was a draw and its outline another.
+	var fixed := GardenProps.root(self, "Bench", Vector3.ZERO, 0.0)
 	# the potting bench, between you and her
 	var bench := _on_ground(Vector3(0, 0, 5.0))
-	GardenProps.part(self, GardenProps.box(Vector3(2.2, 0.07, 0.75)), wood, bench + Vector3(0, 0.92, 0), Vector3.ZERO, 0.01)
-	GardenProps.part(self, GardenProps.box(Vector3(2.1, 0.05, 0.65)), wood, bench + Vector3(0, 0.3, 0), Vector3.ZERO, 0.008)
+	GardenProps.part(fixed, GardenProps.box(Vector3(2.2, 0.07, 0.75)), wood, bench + Vector3(0, 0.92, 0), Vector3.ZERO, 0.01)
+	GardenProps.part(fixed, GardenProps.box(Vector3(2.1, 0.05, 0.65)), wood, bench + Vector3(0, 0.3, 0), Vector3.ZERO, 0.008)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			GardenProps.part(self, GardenProps.box(Vector3(0.07, 0.92, 0.07)), wood, bench + Vector3(sx * 1.02, 0.46, sz * 0.3), Vector3.ZERO, 0.006)
+			GardenProps.part(fixed, GardenProps.box(Vector3(0.07, 0.92, 0.07)), wood, bench + Vector3(sx * 1.02, 0.46, sz * 0.3), Vector3.ZERO, 0.006)
 	# four potted lavenders on the bench: tall and short, three purple and one white
 	var looks := [[true, false], [true, false], [false, false], [true, true]]   # [tall, white]
 	for i in looks.size():
 		var at := bench + Vector3(-0.75 + i * 0.32, 0.96, -0.12)
-		GardenProps.part(self, GardenProps.cyl(0.075, 0.055, 0.13, 10), clay, at + Vector3(0, 0.065, 0), Vector3.ZERO, 0.006)
+		GardenProps.part(fixed, GardenProps.cyl(0.075, 0.055, 0.13, 10), clay, at + Vector3(0, 0.065, 0), Vector3.ZERO, 0.006)
 		var h: float = 0.34 if looks[i][0] else 0.2
 		var bloom := GardenProps.mat("lavbloom%s" % ("w" if looks[i][1] else "p"), Color("f2eee4") if looks[i][1] else Color("8a6ac4"))
 		for k in range(5):
 			var lean := Vector3((k - 2) * 7.0, 0, (k % 2) * 8.0 - 4.0)
-			GardenProps.part(self, GardenProps.cyl(0.006, 0.008, h, 4), stem, at + Vector3((k - 2) * 0.012, 0.13 + h * 0.5, 0), lean, 0.0)
-			GardenProps.part(self, GardenProps.blob(Vector3(0.016, 0.045, 0.016), "pebble"), bloom, at + Vector3((k - 2) * 0.012 + sin(deg_to_rad(lean.z)) * -h * 0.5, 0.13 + h, sin(deg_to_rad(lean.x)) * h * 0.5), lean, 0.0)
+			GardenProps.part(fixed, GardenProps.cyl(0.006, 0.008, h, 4), stem, at + Vector3((k - 2) * 0.012, 0.13 + h * 0.5, 0), lean, 0.0)
+			GardenProps.part(fixed, GardenProps.blob(Vector3(0.016, 0.045, 0.016), "pebble"), bloom, at + Vector3((k - 2) * 0.012 + sin(deg_to_rad(lean.z)) * -h * 0.5, 0.13 + h, sin(deg_to_rad(lean.x)) * h * 0.5), lean, 0.0)
 	# seed trays, a trowel, a dibber
 	for i in range(3):
-		GardenProps.part(self, GardenProps.box(Vector3(0.36, 0.06, 0.24)), GardenProps.mat("seedtray", Color("3a3430")), bench + Vector3(0.35 + (i % 2) * 0.4, 0.98 + (i / 2) * 0.0, 0.1 - (i / 2) * 0.28), Vector3.ZERO, 0.004)
-	GardenProps.part(self, GardenProps.box(Vector3(0.05, 0.015, 0.2)), dark, bench + Vector3(0.9, 0.965, 0.22), Vector3(0, 30, 0), 0.0)
+		GardenProps.part(fixed, GardenProps.box(Vector3(0.36, 0.06, 0.24)), GardenProps.mat("seedtray", Color("3a3430")), bench + Vector3(0.35 + (i % 2) * 0.4, 0.98 + (i / 2) * 0.0, 0.1 - (i / 2) * 0.28), Vector3.ZERO, 0.004)
+	GardenProps.part(fixed, GardenProps.box(Vector3(0.05, 0.015, 0.2)), dark, bench + Vector3(0.9, 0.965, 0.22), Vector3(0, 30, 0), 0.0)
 	# your usual: a sack of potting mix with a string tie (from the sixth visit)
 	_usual = Node3D.new()
 	add_child(_usual)
@@ -93,7 +97,7 @@ func _build() -> void:
 	GardenProps.part(_twist, GardenProps.cyl(0.0, 0.05, 0.14, 6), GardenProps.mat("newsprint", Color("e4dccb")), bench + Vector3(-0.35, 1.0, 0.25), Vector3(80, 20, 0), 0.004)
 	_twist.visible = false
 	# a lantern on the bench: she's lit by it
-	GardenProps.lantern(self, bench + Vector3(1.25, 0, 0.1), 180.0)
+	GardenProps.bake_parts(GardenProps.lantern(self, bench + Vector3(1.25, 0, 0.1), 180.0))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("ffc47e")
 	lamp.light_energy = 0.8
@@ -108,9 +112,10 @@ func _build() -> void:
 	_build_cold_frame(_on_ground(Vector3(-4.2, 0, 4.5)))
 	# pots stacked by the path, and a water butt
 	for i in range(6):
-		GardenProps.part(self, GardenProps.cyl(0.14, 0.1, 0.22, 10), clay, _on_ground(Vector3(2.2, 0, 4.4)) + Vector3(0, 0.11 + i * 0.07, 0), Vector3(0, i * 20, 0), 0.006)
+		GardenProps.part(fixed, GardenProps.cyl(0.14, 0.1, 0.22, 10), clay, _on_ground(Vector3(2.2, 0, 4.4)) + Vector3(0, 0.11 + i * 0.07, 0), Vector3(0, i * 20, 0), 0.006)
 	var butt := _on_ground(Vector3(-2.3, 0, 9.4))
-	GardenProps.part(self, GardenProps.cyl(0.38, 0.34, 0.95, 14), GardenProps.mat("waterbutt", Color("3e4a3a")), butt + Vector3(0, 0.47, 0), Vector3.ZERO, 0.012)
+	GardenProps.part(fixed, GardenProps.cyl(0.38, 0.34, 0.95, 14), GardenProps.mat("waterbutt", Color("3e4a3a")), butt + Vector3(0, 0.47, 0), Vector3.ZERO, 0.012)
+	GardenProps.bake_parts(fixed)
 
 
 ## Her: small, a little stooped, grey hair up in a bun, a cardigan, an apron, a long tweed skirt. Built from the same
@@ -193,6 +198,7 @@ func _build_glasshouse(at: Vector3) -> void:
 	light.omni_range = 6.0
 	light.position = Vector3(0, 1.4, 0)
 	g.add_child(light)
+	GardenProps.bake_parts(g)                             # (the frame and the plants; the glass stays pane by pane)
 
 
 ## A cabinet of little seed drawers, every one labelled the same careful way.
@@ -206,6 +212,7 @@ func _build_cabinet(at: Vector3) -> void:
 			var p := Vector3(-0.32 + col * 0.213, 0.2 + row * 0.24, -0.215)
 			GardenProps.part(c, GardenProps.box(Vector3(0.19, 0.2, 0.02)), front, p, Vector3.ZERO, 0.0)
 			GardenProps.part(c, GardenProps.box(Vector3(0.09, 0.035, 0.01)), label, p + Vector3(0, 0.04, -0.012), Vector3.ZERO, 0.0)
+	GardenProps.bake_parts(c)
 
 
 func _build_hive(at: Vector3) -> void:
@@ -215,6 +222,7 @@ func _build_hive(at: Vector3) -> void:
 	for i in range(3):
 		GardenProps.part(h, GardenProps.box(Vector3(0.46, 0.22, 0.46)), white, Vector3(0, 0.24 + i * 0.23, 0), Vector3.ZERO, 0.008)
 	GardenProps.part(h, GardenProps.box(Vector3(0.56, 0.06, 0.56)), GardenProps.mat("hiveroof", Color("6a6a62")), Vector3(0, 0.84, 0), Vector3.ZERO, 0.008)
+	GardenProps.bake_parts(h)
 
 
 ## The cold frame of lettuces, and a small scarecrow in a small blue coat with brass buttons, a pair of little shoes
@@ -236,6 +244,7 @@ func _build_cold_frame(at: Vector3) -> void:
 		GardenProps.part(c, GardenProps.blob(Vector3(0.012, 0.012, 0.008), "pebble"), brass, s + Vector3(0.0, 0.58 + k * 0.05, 0.068), Vector3.ZERO, 0.0)
 	for side: float in [-1.0, 1.0]:
 		GardenProps.part(c, GardenProps.blob(Vector3(0.035, 0.03, 0.06), {"exponent": 2.2}), GardenProps.mat("littleshoe", Color("3a2a20")), s + Vector3(side * 0.2, 0.66, 0.02), Vector3(0, 0, 0), 0.004)
+	GardenProps.bake_parts(c)
 
 
 # ------------------------------------------------------------------ her words
