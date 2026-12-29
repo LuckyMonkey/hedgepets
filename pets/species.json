@@ -1604,8 +1604,11 @@
    "Lavender in flower and a chair to watch the show from."
   ],
   "size": 0.55,
-  "skin": "ffe25a",
+  "leaf": 1.4,
+  "skin": "c8b452",
+  "skin2": "e6d68a",
   "dark": "3a3018",
+  "beak": "3a3018",
   "ears": "none",
   "snout": "none",
   "tail": "none",
@@ -1615,8 +1618,6 @@
   ],
   "eyes": 1.2,
   "leg": 0.0,
-  "bloom": "fff27a",
-  "flowering": 0.95,
-  "skin2": "fff6b0"
+  "bloom": "f4e07a"
  }
 ]
