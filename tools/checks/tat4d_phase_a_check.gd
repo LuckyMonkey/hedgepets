@@ -35,6 +35,9 @@ func _run() -> void:
 		_apart(place)
 	_trace.append_array(place.trace)
 	_write_trace()
+	place.queue_free()
+	await _ticks(3)
+	await _fast()
 	print("PASS tat4d_phase_a_check" if _failed == 0 else "%d failed" % _failed)
 	quit(1 if _failed > 0 else 0)
 
@@ -261,6 +264,54 @@ func _apart(place: Node3D) -> void:
 			_want(not other.is_ancestor_of(what), "%s's colliders reach into %s" % [other.name, h])
 	_want(hits > 100, "the rays hit hardly anything (%d)" % hits)
 	print("apart: %s and %s are %d m apart in the scene; %d rays, none found the other room" % [a.uri(), b.uri(), int(w.placed(a).origin.distance_to(w.placed(b).origin)), hits])
+
+
+## Faster than a walk (the runbook's T02): thrown at the door at up to a metre a tick, the crossing is still found, once,
+## where the sweep met the plane, and the traveller ends up standing inside the next room, not in its wall or past it.
+## Its own rooms, after the trace is written, so the hundred crossings and their trace are what they always were.
+func _fast() -> void:
+	var place: Node3D = await _start({}, {})
+	var w: T4DWorld = place.world
+	var cube: T4DShape = w.graph.habitats["amber"]["shape"]
+	for k in range(120):
+		if w.is_passable("east"):
+			break
+		await physics_frame
+	var longest := 0.0
+	var speeds := [12.0, 30.0, 60.0, 60.0]
+	for k in range(speeds.size()):
+		var from: String = w.active
+		var to := "teal" if from == "amber" else "amber"
+		_want(await _walk(place, MIDDLE + Vector3(0.37 * k, 0, 0.37 * k), 400) == "there", "fast %d: couldn't get near the middle of %s" % [k, from])
+		place.steer = Vector3.INF
+		var out: Transform3D = w.graph.socket(from, DOOR[from]).frame
+		var into: Transform3D = w.graph.socket(to, DOOR[to]).frame
+		var aim: Vector3 = (BEYOND[from] - _at(place)) * Vector3(1, 0, 1)
+		var crossings: int = w.crossings
+		var notes: int = place.trace.size()
+		for t in range(200):
+			if w.crossings != crossings or place.trace.size() != notes:
+				break
+			place.traveller.velocity = aim.normalized() * float(speeds[k])     # the rooms stand unturned in the scene
+			await physics_frame
+		_want(w.crossings == crossings + 1 and w.active == to and place.trace.size() == notes + 1, "fast %d (%d m/s): %d crossings, in %s (at %s)" % [k, speeds[k], w.crossings - crossings, w.active, _at(place)])
+		if w.crossings != crossings + 1:
+			break
+		var note: Dictionary = place.trace[-1]
+		var a := out.affine_inverse() * (note["at_before"] as Vector3)
+		var b := into.affine_inverse() * (note["at_after"] as Vector3)
+		var step: Vector3 = place.last_step[1] - place.last_step[0]
+		longest = maxf(longest, step.length())
+		_want(a.z >= T4DWorld.COMMIT - NEAR and b.distance_to(Vector3(-a.x, a.y, -a.z)) < NEAR, "fast %d: left at %s, arrived at %s" % [k, a, b])
+		_want(absf((note["v_after"] as Vector3).length() - (note["v_before"] as Vector3).length()) < 0.0005, "fast %d: speed %s became %s" % [k, note["v_before"], note["v_after"]])
+		_want(absf(T4DProbe.ground_under(place.room(to), note["at_after"], 1.0) - 0.6) < 0.05, "fast %d: no floor of %s's under the traveller" % [k, to])
+		_want(_travellers() == 1 and w.travel(place.last_step[0], place.last_step[1]).is_empty() and w.crossings == crossings + 1, "fast %d: crossed twice, or two travellers" % k)
+		await _ticks(90)
+		var p := _at(place)
+		_want(w.crossings == crossings + 1 and w.active == to and place.traveller.is_on_floor() and absf(p.y - 0.6) < 0.05 and cube.is_free(p, 0.4), "fast %d: not standing in %s afterwards (%s, %d crossings)" % [k, to, p, w.crossings - crossings])
+	print("fast: %d crossings thrown at 12, 30, 60 and 60 m/s, each found once; the longest step through an opening %.2f m" % [w.crossings, longest])
+	place.queue_free()
+	await _ticks(3)
 
 
 func _write_trace() -> void:

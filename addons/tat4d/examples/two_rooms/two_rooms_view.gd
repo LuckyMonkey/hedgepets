@@ -64,12 +64,13 @@ var _dressed := {}
 var _shut_signs := {}                    # habitat -> socket id -> Label3D
 var _grey: StandardMaterial3D
 var _squares: Shader
-var _seen := 0
+var _told := ""
 
 
 func _ready() -> void:
 	crossed.connect(_on_crossed)
 	turned_back.connect(_on_turned_back)
+	opened.connect(func() -> void: print("tat4d view: open in ", world.active))
 	super()
 
 
@@ -366,8 +367,23 @@ func _show() -> void:
 	lines.append("Last: " + last)
 	lines.append(here().uri())
 	readout.text = "\n".join(lines)
+	_tell(lines)
 	floor_button.text = "The %s room has a floor. Tap to take it away." % other() if has_floor(other()) else "The %s room has NO floor. Tap to put it back." % other()
 	gates_button.text = "Gates work. Tap to leave them open (a mistake)." if gates_work else "Gates are LEFT OPEN. Tap to mend them."
+
+
+## In a browser, the page can read what the readout says (window.tat4d), so a test that can't read a canvas can follow
+## it: {room, crossings, last, lines, ring: [x, y, radius] as parts of the canvas}. Told again only when it changes.
+func _tell(lines: Array) -> void:
+	var now := "%s %d %s %s" % [world.active, world.crossings, last, lines.slice(4, lines.size() - 2)]
+	if now == _told:
+		return
+	_told = now
+	print("tat4d view: %s, %d crossings. %s" % [world.active, world.crossings, last])
+	if OS.has_feature("web"):
+		var size := get_viewport().get_visible_rect().size
+		JavaScriptBridge.eval("window.tat4d = %s" % JSON.stringify({"room": world.active, "crossings": world.crossings, "last": last,
+			"lines": lines.slice(0, lines.size() - 1), "ring": [ring_centre.x / size.x, ring_centre.y / size.y, ring_radius / size.x]}))
 
 
 func _aim() -> void:

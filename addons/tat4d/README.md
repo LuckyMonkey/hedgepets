@@ -65,7 +65,7 @@ godot --path . res://addons/tat4d/examples/two_rooms/two_rooms_view.tscn
   just after a crossing as just before. The rooms are ruled in metre squares by the view only; the fixture's own
   two colours and nothing else.
 
-A host opens it however it likes. HedgePets does from the web address `?tat4d=1` (its `scripts/garden/side_door.gd`).
+A host opens it however it likes. HedgePets does from the web address `?tat4d=1`.
 
 Not there yet: no view through the openings in this fixture (you see the end of the sleeve until you're through), and a
 sleeve stands where `T4DPortalView.CLEAR` wants nothing, so the two can't be used together as they are.
