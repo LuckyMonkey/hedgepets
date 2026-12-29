@@ -44,6 +44,7 @@ func setup(g: Node3D) -> void:
 	_refresh()
 	_refresh.call_deferred()
 	Telemetry.start()
+	FruitUnlocks.start()                                  # which add-on visitors this player has unlocked: asked in the background
 	var here := pet_state.values().filter(func(s) -> bool: return s != "away").size()
 	Telemetry.event("session", {"touch": DisplayServer.is_touchscreen_available(), "w": garden.get_viewport().get_visible_rect().size.x,
 		"back_after_h": snappedf(_away_for / 3600.0, 0.1), "coins": coins, "here": here, "plants": plants.size(),

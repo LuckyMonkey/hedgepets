@@ -221,7 +221,8 @@ var _wrng := RandomNumberGenerator.new()
 func _wild_begin() -> void:
 	_wild.clear()
 	var game: Node = garden.game
-	var pool: Array = garden.roster.filter(func(p) -> bool: return game.pet_state.get(p.pet_name, "") == "away" and p.pet_name != game.carried and not game.following.has(p.pet_name))
+	var pool: Array = garden.roster.filter(func(p) -> bool: return game.pet_state.get(p.pet_name, "") == "away" and p.pet_name != game.carried and not game.following.has(p.pet_name) \
+		and FruitUnlocks.unlocked(p))                       # a locked add-on visitor isn't out here either
 	pool.shuffle()
 	for p: CharacterArtProfile in pool.slice(0, WILD_COUNT):
 		var node: HedgePetNode = garden.node_for(p)

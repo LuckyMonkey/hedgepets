@@ -95,7 +95,7 @@ func _drawn(keys: Array) -> String:
 			for k in p.wants[step]:
 				if keys.has(k):
 					wants_it = true
-		if not wants_it:
+		if not wants_it or (not _met_before(p) and not FruitUnlocks.unlocked(p)):   # a locked add-on visitor isn't promised
 			continue
 		if _met_before(p):
 			names.append(p.pet_name)
@@ -166,7 +166,7 @@ func page() -> String:
 func _next_wants(p: CharacterArtProfile) -> Dictionary:
 	match str(game.pet_state.get(p.pet_name, "away")):
 		"away":
-			return p.wants["notice"] if game.grows_for(p) else {}
+			return p.wants["notice"] if game.grows_for(p) and FruitUnlocks.unlocked(p) else {}
 		"noticed":
 			return p.wants["visit"]
 		"visiting":

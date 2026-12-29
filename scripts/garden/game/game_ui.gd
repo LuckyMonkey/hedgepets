@@ -119,6 +119,9 @@ func _show_tool() -> void:
 		Motion.slide_in(_caption, Vector2(40, 1672), Vector2(0, 14))
 
 
+var _fruit_anchor := ""             # the Fruitstand card the journal's link opens at: the first locked add-on visitor
+
+
 func _fill_journal() -> void:
 	var lines := "[b]Journal[/b]\n\n" + story.page()
 	var binoculars: Dictionary = woods_finds.get("binoculars", {})
@@ -162,8 +165,13 @@ func _fill_journal() -> void:
 	for p: CharacterArtProfile in unseen.slice(0, 4):
 		var vs: Array = SpeciesBuilder.variants_of(p).map(func(v) -> String: return SpeciesBuilder.PLANT_NAMES.get(v, v))
 		lines += "🐾 %s [color=#7a6a50]Seen near gardens growing %s.[/color]\n\n" % [p.hints["notice"], " or ".join(vs.slice(0, 2)) if vs.size() <= 2 else ", ".join(vs.slice(0, vs.size() - 1)) + " or " + vs[vs.size() - 1]]
-	if not locked.is_empty():             # visitors unlocked with Fruit on fridge.run (scripts/fruit_unlocks.gd)
-		lines += "🔒 [color=#7a6a50]%s could visit too, once you unlock them at the [url=fruit]Fruitstand[/url].[/color]\n\n" % ", ".join(locked.map(func(p) -> String: return "%s the %s" % [p.pet_name, p.species]))
+	# add-on visitors (scripts/fruit_unlocks.gd): said only to a signed-in player, who can unlock them on fridge.run
+	if not locked.is_empty() and FruitUnlocks.can_unlock():
+		var who: Array = locked.map(func(p) -> String: return "%s the %s" % [p.pet_name, p.species])
+		var names: String = who[0] if who.size() == 1 else ", ".join(who.slice(0, who.size() - 1)) + " and " + who[-1]
+		_fruit_anchor = (locked[0] as CharacterArtProfile).dlc
+		lines += "🔒 [color=#7a6a50]%s %s. Unlock %s with Fruit at the [url=fruit]Fruitstand[/url] on fridge.run and %s can find your garden like anyone else.[/color]\n\n" % [
+			names, "is an add-on visitor" if who.size() == 1 else "are add-on visitors", "it" if who.size() == 1 else "one", "it"]
 	lines += "\n[url=howto]❓ How to play[/url]     [url=feedback]💬 Tell us what you think[/url]\n"
 	_journal_text.text = lines
 
@@ -396,7 +404,7 @@ func _build_ui() -> void:
 			OS.shell_open("https://go.fridge.run/hedgepets/" + str(meta))
 		elif str(meta) == "fruit":                      # unlock visitors with Fruit, on fridge.run
 			Telemetry.event("open_fruit")
-			OS.shell_open("https://go.fridge.run/fruit/stand#hp-hedgerow"))
+			OS.shell_open("https://go.fridge.run/fruit/stand#" + _fruit_anchor))
 	_journal.add_child(_journal_text)
 	_ui.add_child(_journal)
 
