@@ -1,0 +1,11 @@
+[
+ {"name": "open-whole-map", "go": "http://localhost:8080/index.html?tat4d=poly&mode=overview", "until": "window.tat4d_poly && window.tat4d_poly.open === true", "timeout": 420, "wait": 8},
+ {"name": "whole-map", "eval": "return window.tat4d_poly", "wait": 8},
+ {"name": "one-world-addresses", "eval": "window.tat4d_poly_cmd = 'inspect'; return 1", "until": "window.tat4d_poly.mode === 'inspect'", "timeout": 60, "wait": 10},
+ {"name": "ride-to-port", "eval": "window.tat4d_poly_cmd = 'ride'; return 1", "until": "window.tat4d_poly.live !== '' && window.tat4d_poly.next && window.tat4d_poly.next.metres < 22", "timeout": 300, "wait": 0.2},
+ {"name": "through-the-portal", "eval": "window.tat4d_poly_cmd = 'pause'; return 1", "until": "window.tat4d_poly.paused === true", "timeout": 60, "wait": 8},
+ {"name": "portal-state", "eval": "return window.tat4d_poly", "wait": 1},
+ {"name": "cross", "eval": "window.tat4d_poly_cmd = 'go'; return 1", "until": "window.tat4d_poly.crossings >= 1", "timeout": 300, "wait": 0.2},
+ {"name": "after-handover", "eval": "window.tat4d_poly_cmd = 'pause'; return 1", "until": "window.tat4d_poly.paused === true", "timeout": 60, "wait": 8},
+ {"name": "handover-state", "eval": "return window.tat4d_poly", "wait": 1}
+]

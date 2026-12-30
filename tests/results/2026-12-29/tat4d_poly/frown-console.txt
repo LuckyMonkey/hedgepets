@@ -1,0 +1,7 @@
+[1 open-whole-map] log: Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org (http://localhost:8080/index.js:452)
+[1 open-whole-map] log: OpenGL API OpenGL ES 3.0 (WebGL 2.0) - Compatibility - Using Device: WebKit - WebKit WebGL (http://localhost:8080/index.js:452)
+[1 open-whole-map] log: Build configuration: Emscripten 4.0.20, single-threaded, no GDExtension support. (http://localhost:8080/index.js:452)
+[1 open-whole-map] log: tat4d poly: Map chain is open: 6 worlds, 10 joins. The ride is 240 m through i1, t1, l1, s1. (http://localhost:8080/index.js:452)
+[4 ride-to-port] log: tat4d poly: The port ahead (polydemo/i1:3,0,0:px:0,-1) now shows t1, live, before you are in it. (http://localhost:8080/index.js:452)
+[7 cross] log: tat4d poly: Crossing 1: out of i1 through polydemo/i1:3,0,0:px:0,-1, into polydemo/t1:0,0,0:nx:0,-1. The camera was handed over; what the port showed is now around you. (http://localhost:8080/index.js:452)
+[7 cross] log: tat4d poly: The port ahead (polydemo/t1:1,0,1:pz:0,-1) now shows l1, live, before you are in it. (http://localhost:8080/index.js:452)
