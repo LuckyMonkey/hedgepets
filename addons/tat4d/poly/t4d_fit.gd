@@ -121,6 +121,20 @@ static func fit(defs: Dictionary, placements: Variant) -> Dictionary:
 	return out
 
 
+## Where to put a world so that its port lies against a port of one that is already placed: {"rot", "at"} (as a
+## placement has them), or {} when no turn about the vertical axis does it (a door cannot meet a hole in a floor).
+## It only says where: whether the two then join, and whether anything is in the way, is for the map to say.
+static func snap(where: Dictionary, port_id: String, def: T4DPolyDef, def_port: String) -> Dictionary:
+	var port: Dictionary = (where["def"] as T4DPolyDef).ports[port_id]
+	var other: Dictionary = def.ports[def_port]
+	var want := T4DPolyAddress.make("x", port["cell"], port["face"], port["lane"]).placed(where["rot"], where["at"]).twin()
+	for rot: String in T4DRot.YAW:
+		var got := T4DPolyAddress.make("x", other["cell"], other["face"], other["lane"]).placed(rot, Vector3i.ZERO)
+		if got.face == want.face and got.lane == want.lane:
+			return {"rot": rot, "at": want.cube - got.cube}
+	return {}
+
+
 ## Where a placed world stands on the map, in metres: what carries its own space to the map's.
 static func placement(where: Dictionary) -> Transform3D:
 	var def: T4DPolyDef = where["def"]

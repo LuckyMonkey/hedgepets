@@ -9,6 +9,7 @@ extends RefCounted
 ##    "placements": [{"world": "i1", "definition": "piece_i", "rot": "pxpy", "at": [0, 0, 0]}, ...],
 ##    "links": [{"from": ["o1", "down"], "to": ["k1", "up"], "both": false}],
 ##    "entry_points": [{"world": "i1", "port": "w"}],
+##    "rules": "walk",                  optional: a map somebody walks in. T4DPlacement's checks must pass, or it is refused
 ##    "edges": ["i1/e>t1/w", ...]}      what the publisher worked out; a reader that works out anything else refuses the map
 
 var id := ""
@@ -20,6 +21,7 @@ var capped := []                         # {world, port, why}
 var faces := []
 var entries := []                        # {world, port}
 var graph := T4DGraph.new()
+var rules := ""                          # "walk", or "" for no more than fitting asks
 var problems: PackedStringArray = []
 
 
@@ -86,6 +88,11 @@ func _read(d: Variant, defs: Dictionary) -> void:
 			problems.append("an entry point names a port that isn't there")
 	if entries.is_empty():
 		problems.append("no entry point")
+	rules = str(d.get("rules", ""))
+	if rules == "walk":
+		problems.append_array(T4DPlacement.problems(self))
+	elif rules != "":
+		problems.append("rules this reader does not know: %s" % rules)
 	if d.has("edges"):
 		var said: Array = (d["edges"] as Array).duplicate() if d["edges"] is Array else []
 		var mine := edge_ids()
@@ -210,6 +217,87 @@ func route(from: T4DPolyAddress, to: T4DPolyAddress) -> Dictionary:
 		if s.has("cross"):
 			worlds.append(s["cross"]["to"])
 	return {"steps": steps, "length": best[last], "worlds": worlds}
+
+
+## The way for something that rides: like route(), but it never turns round on the spot or takes a kink. It goes from
+## one rail to the next only where the heading carries on (through a seam, a port, or a junction with a dir), so what
+## follows it has no jump in heading anywhere. {} when there is no such way.
+func ride(from: T4DPolyAddress, to: T4DPolyAddress) -> Dictionary:
+	var start := find(from)
+	var goal := find(to)
+	if start.is_empty() or goal.is_empty() or start == goal:
+		return {}
+	var best := {}
+	var came := {}                                       # "world|rail|+" -> ["the one before" or "", [steps to get onto it]]
+	var open := []
+	var done := {}
+	for l: Array in _leaving(start["world"], start["node"]):
+		best[l[0]] = l[1]["length"]
+		came[l[0]] = ["", [l[1]]]
+		open.append(l[0])
+	var last := ""
+	while not open.is_empty():
+		var at := ""
+		for k: String in open:
+			if at == "" or best[k] < best[at] or (best[k] == best[at] and k < at):
+				at = k
+		open.erase(at)
+		done[at] = true
+		var step: Dictionary = came[at][1][-1]
+		var w: String = step["world"]
+		var r: Dictionary = def_of(w).rails[step["rail"]]
+		var node: String = r["b"] if step["forward"] else r["a"]
+		if w == goal["world"] and node == goal["node"]:
+			last = at
+			break
+		var heading := _heading(step, 1.0)
+		var e := edge(w, node)
+		var through := []
+		if not e.is_empty():
+			w = e["to"]
+			node = e["to_port"]
+			heading = map_of(e).basis * heading
+			through = [{"cross": e}]
+		for l: Array in _leaving(w, node):
+			if done.has(l[0]) or _heading(l[1], 0.0).dot(heading) < 0.9999:
+				continue
+			var cost: float = best[at] + l[1]["length"]
+			if not best.has(l[0]) or cost < best[l[0]]:
+				best[l[0]] = cost
+				came[l[0]] = [at, through + [l[1]]]
+				if not open.has(l[0]):
+					open.append(l[0])
+	if last == "":
+		return {}
+	var steps := []
+	var k := last
+	while k != "":
+		steps = came[k][1] + steps
+		k = came[k][0]
+	var worlds := [start["world"]]
+	for s: Dictionary in steps:
+		if s.has("cross"):
+			worlds.append(s["cross"]["to"])
+	return {"steps": steps, "length": best[last], "worlds": worlds}
+
+
+## Every rail that may be taken away from a node: [[its name with the direction, the step], ...].
+func _leaving(world: String, node: String) -> Array:
+	var out := []
+	var def := def_of(world)
+	for rid: String in def.rails_at(node):
+		var r: Dictionary = def.rails[rid]
+		var forward: bool = r["a"] == node
+		if forward or not r["one_way"]:
+			out.append(["%s|%s|%s" % [world, rid, "+" if forward else "-"], {"world": world, "rail": rid, "forward": forward, "length": r["length"]}])
+	return out
+
+
+## Which way a step is heading at its beginning (0.0) or its end (1.0), in its world's own space.
+func _heading(step: Dictionary, part: float) -> Vector3:
+	var along: float = part if step["forward"] else 1.0 - part
+	var dir: Vector3 = def_of(step["world"]).on_rail(step["rail"], along * step["length"])["dir"]
+	return dir if step["forward"] else -dir
 
 
 ## The cubes a route goes through after `step` (an index into its steps) and `s` metres along that step, in order:

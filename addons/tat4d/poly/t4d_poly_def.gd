@@ -10,22 +10,24 @@ extends RefCounted
 ##   port      on an outer face: a start, an exit or both (a T4DSocket in the old words)          w:1,0,0:px:0,-1
 ##   seam      on a face between two cubes of this world: where a rail goes from cube to cube      w:1,0,0:px:0,-1
 ##   junction  inside a cube, where rails meet                                                    w:1,0,0:in:hub
+##             With a "dir" the rails leave it along that line, so a ride goes through it without a kink; with a
+##             "station" (its name, which needs a dir) it is a place to get on and off.
 ## A rail is one edge between two nodes of the same cube, drawn as a curve that leaves a face square on.
 
 const FLOWS := ["in", "out", "both"]     # in: a start (you may arrive here). out: an exit. both: either way.
 const MAX_CELLS := 64
 const MAX_PORTS := 256
 const MAX_RAILS := 1024
-const SAMPLES := 24
+const SAMPLES := 64
 
 var id := ""
 var revision := ""
-var pitch := 16.0
+var pitch := 16.0                        # what a definition that does not say gets; the walked worlds say 32
 var lanes := 3
 var cells: Array[Vector3i] = []
 var shape: T4DShape
 var ports := {}                          # id -> {id, cell, face, lane, flow, aperture, kind}
-var nodes := {}                          # id -> {id, kind, cell, face, lane, pos, cells: [Vector3i]}
+var nodes := {}                          # id -> {id, kind, cell, face, lane, pos, cells: [Vector3i], dir: Vector3, station: String, aperture (a seam's)}
 var rails := {}                          # id -> {id, a, b, one_way, tags, cell, length, points: PackedVector3Array, along: PackedFloat32Array}
 var files := {}                          # "x,y,z" -> {"full": {path, sha256, bytes}, "preview": {...}}
 var problems: PackedStringArray = []
@@ -234,7 +236,14 @@ func _read_nodes(raw: Variant) -> void:
 				_bad("seam %s is on an outer face: only a port can be there" % nid)
 				continue
 			var la := Vector2i(int(lane[0]), int(lane[1]))
-			nodes[nid] = {"id": nid, "kind": "seam", "cell": cell, "face": face, "lane": la, "pos": face_point(cell, face, la), "cells": [cell, other]}
+			nodes[nid] = {"id": nid, "kind": "seam", "cell": cell, "face": face, "lane": la, "pos": face_point(cell, face, la), "cells": [cell, other], "aperture": Vector2(4, 4)}
+			if n.has("aperture"):                        # the doorway round it, for worlds that are walked
+				var ap: Variant = n["aperture"]
+				if not (ap is Array and ap.size() == 2 and _num(ap[0]) and _num(ap[1]) and float(ap[0]) > 0.0 and float(ap[1]) > 0.0) \
+						or absf(la.x) * spacing() + float(ap[0]) * 0.5 > pitch * 0.5 + 0.001 or absf(la.y) * spacing() + float(ap[1]) * 0.5 > pitch * 0.5 + 0.001:
+					_bad("seam %s: its aperture is no size, or hangs over the edge of its face" % nid)
+				else:
+					nodes[nid]["aperture"] = Vector2(float(ap[0]), float(ap[1]))
 		else:
 			var at: Variant = n.get("at")
 			if not (at is Array and at.size() == 3 and _num(at[0]) and _num(at[1]) and _num(at[2])):
@@ -244,13 +253,27 @@ func _read_nodes(raw: Variant) -> void:
 			if local.x < 0.0 or local.y < 0.0 or local.z < 0.0 or local.x > pitch or local.y > pitch or local.z > pitch:
 				_bad("junction %s is outside its cube" % nid)
 				continue
-			nodes[nid] = {"id": nid, "kind": "junction", "cell": cell, "face": "in", "lane": Vector2i.ZERO, "pos": Vector3(cell) * pitch + local, "cells": [cell]}
+			nodes[nid] = {"id": nid, "kind": "junction", "cell": cell, "face": "in", "lane": Vector2i.ZERO, "pos": Vector3(cell) * pitch + local, "cells": [cell], "dir": Vector3.ZERO, "station": ""}
+			if n.has("dir"):
+				var dir: Variant = n["dir"]
+				if not (dir is Array and dir.size() == 3 and _num(dir[0]) and _num(dir[1]) and _num(dir[2])) or Vector3(dir[0], dir[1], dir[2]).length() < 0.001:
+					_bad("junction %s: its dir is not a direction" % nid)
+				else:
+					nodes[nid]["dir"] = Vector3(dir[0], dir[1], dir[2]).normalized()
+			if n.has("station"):
+				var title := str(n["station"]).strip_edges()
+				if title == "" or title.length() > 40 or nodes[nid]["dir"] == Vector3.ZERO:
+					_bad("station %s wants a name (40 letters at most) and a dir" % nid)
+				else:
+					nodes[nid]["station"] = title
 
 
 ## Which way a rail leaves a node when it runs inside `cell`: square in from a face, or straight at `toward` from a junction.
 func _leave(node: Dictionary, cell: Vector3i, toward: Vector3) -> Vector3:
 	if node["kind"] == "junction":
 		var d: Vector3 = toward - node["pos"]
+		if node["dir"] != Vector3.ZERO:
+			return node["dir"] if d.dot(node["dir"]) >= 0.0 else -(node["dir"] as Vector3)
 		return d.normalized() if d.length() > 0.001 else Vector3.ZERO
 	var out := Vector3(T4DRot.AXES[node["face"]] as Vector3i)
 	return -out if node["cell"] == cell else out
@@ -328,6 +351,11 @@ static func _bezier(p: PackedVector3Array, t: float) -> Vector3:
 	return p[0] * u * u * u + p[1] * 3.0 * u * u * t + p[2] * 3.0 * u * t * t + p[3] * t * t * t
 
 
+static func _slope(p: PackedVector3Array, t: float) -> Vector3:
+	var u := 1.0 - t
+	return (p[1] - p[0]) * 3.0 * u * u + (p[2] - p[1]) * 6.0 * u * t + (p[3] - p[2]) * 3.0 * t * t
+
+
 func rails_at(node_id: String) -> Array:
 	return _from.get(node_id, [])
 
@@ -343,7 +371,7 @@ func on_rail(rail_id: String, s: float) -> Dictionary:
 	var span := along[i] - along[i - 1]
 	var t := (float(i - 1) + ((s - along[i - 1]) / span if span > 0.0 else 0.0)) / SAMPLES
 	var pos := _bezier(r["points"], t)
-	var ahead := _bezier(r["points"], minf(t + 0.02, 1.0)) - _bezier(r["points"], maxf(t - 0.02, 0.0))
+	var ahead := _slope(r["points"], t)                  # exact, so a rail is square to its face at the very end
 	return {"pos": pos, "dir": ahead.normalized() if ahead.length() > 0.0001 else Vector3.ZERO}
 
 
