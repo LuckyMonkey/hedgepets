@@ -1,8 +1,12 @@
 # t@4D: worlds made of giant cubes
 
-Status: a design, a working core with checks, and a demo behind `?tat4d=poly`. Branch `tat4d-polycube`, on top of
-`tat4d-view`. Nothing here is in the game or released. The proof (what was run, what was seen) is in
-`REPORT-TAT4D-04.md`.
+Status: a design, a working core with checks, a demo behind `?tat4d=poly`, and worlds you can walk and ride in behind
+`?tat4d=walk` (section 13, branch `tat4d-worlds`). Nothing here is in the game or released. The proof (what was run,
+what was seen) is in `REPORT-TAT4D-04.md` for sections 1 to 12, and at the end of section 13 for the rest.
+
+Three things were decided by the owner after sections 1 to 12 were written, and section 13 goes by them: a cube is
+**32 m**; a piece is only ever **turned about the vertical axis**, never tumbled; the player **both walks and rides**
+the rails, and gets on at **stations**. Sections 1 to 12 describe the 16 m demo as it was built and are left as they are.
 
 The authority is the owner's runbook, *t@4D Master Engineering Runbook*, revision 0.1 (2026-12-27). Section titles
 from it are quoted in this document as **"..."**. Where this document and the runbook disagree, the runbook is right
@@ -183,7 +187,7 @@ Inside a world the rails are a graph (`T4DPolyDef`):
 - **Edges** are rails. A rail joins two nodes **of the same cube** and never leaves it. It may be one way (`a` to `b`
   only) and carries tags for the game (`walk`, `fall`).
 - A rail's **curve** is a cubic Bezier that leaves a face square on and leaves a junction straight toward its other
-  end. Nothing is authored but the two ends. It is paced by metres (a table of 24 samples).
+  end. Nothing is authored but the two ends. It is paced by metres (a table of 64 samples).
 - **Crossing a shared face**: the rail in one cube ends at a seam, the rail in the next begins at the same seam,
   both square to the face, so the path does not bend there. A seam is one node with two addresses.
 - **Crossing between worlds**: a rail ends at a port. If the map has an edge out of that port, the route goes on from
@@ -455,3 +459,84 @@ profiles (8); persistence (9); the editor plugin (10.1); cubemaps (5.4); signing
 3. **One real cube**: a piece of the Woods as a cube file with registered kinds for its trees and ground, to learn
    what the format is missing.
 4. **Signing and the on-disk cache**, before any pack is served from anywhere but beside the build.
+
+## 13. Worlds that are walked in (`?tat4d=walk`)
+
+A map with `"rules": "walk"` is one somebody walks in. The pieces stand where the map puts them, in one space, so a
+border between two of them is a doorway like any other and nothing is carried across. (The portals of section 7 are
+for joins space could not hold. A walked map may not have any yet: see "not built".)
+
+**Cubes.** 32 m a side, faces ruled in 5 lanes, so a doorway 6 m wide and 6.4 m tall in lane `0,-2` starts at the
+floor. A cube is one node with one body: floor, four walls 9 m high with a gap at each doorway, and the things in its
+file. Each cube has its own half (0.5 m) of a wall, so a wall is whole whether or not the cube behind it is there.
+
+**What is loaded** (`T4DNearResidency`): the cube the traveller is in and every cube one doorway away, in full, and
+nothing else. A cube has at most a handful of doorways, so that is a handful of cubes however big the map. The
+traveller is in the next cube once they are 1 m past the border, so standing in a doorway does not load and unload.
+
+**Gates.** Every doorway has one. It is shut until the cube beyond is built, in the physics space, and has floor of its
+own inside each of its doorways (`T4DProbe`). A doorway that leads nowhere stays shut. A port that is only a way in
+opens for somebody on the outside of it and shuts when they are 1 m clear.
+
+**Rails** run from doorway to doorway in one sweep, square to both faces, so heading carries on over a border whichever
+way the pieces are turned. A junction may have a `dir`, the line its rails leave it along; without one a ride may turn
+a corner there on the spot, which a player would feel. `T4DPolyMap.ride` finds a way with no such corner and no turning
+back; `route` is as it was. Rails run at the middle height of the doorways, and the track lies on the floor under them.
+
+**Stations.** A junction with a `dir` and a `station` (its name). `T4DWalker` can `board` only when standing at one, and
+`leave` only when the cart is standing at one; it stops 2.5 s at each station on its way. Everywhere else is on foot.
+At a border the cart asks the same question a gate does, and waits if the cube beyond is not there.
+
+```json
+{"id": "stop1", "cell": [1,0,0], "at": [16, 3.2, 16], "dir": [1,0,0], "station": "Long Halt"}
+{"id": "s01", "cell": [0,0,0], "face": "px", "lane": [0,-2], "aperture": [6, 6.4]}
+```
+
+**What is refused** (`T4DPlacement`, and `T4DFit` for the first two), each with a sentence that names the piece and door:
+
+| Wrong | What it says |
+|---|---|
+| Two pieces in one place | `long1 and tee1 both fill cube 3,0,0 of the map` |
+| A piece tipped over | `tee1 is tipped over (turn pypz): a piece may only be turned about the vertical axis (...)` |
+| A door against a wall | `long1's door e (long1:3,0,0:px:0,-2) faces corner1:0,0,1, which has a wall there and no door: ...` |
+| Doors that do not match | `... meets tee1's door w (...), but they are different sizes (6.0 by 6.4 m and 4.0 by 6.4 m)` (or kinds, or flow) |
+| A cube nobody can get to | `long1:3,1,0 cannot be reached on foot from the entry, ...` |
+| A piece nobody can get to | `tee1 cannot be reached: no way leads to it from the entry, ...` |
+| A doorway off the floor, or in one | `long1's door e starts 6.40 m above the floor: nobody could walk through it` |
+| A join by hand | `... is joined by hand to ...: they do not stand against each other, ...` |
+
+A door with nothing against it is allowed: it is an outside door, and stays shut.
+
+`T4DFit.snap` answers where a piece goes so that one of its doors meets a door that is already placed.
+
+| File | What it is |
+|---|---|
+| `poly/t4d_doors.gd` | The doorways of a cube, as somebody on the map meets them. |
+| `poly/t4d_placement.gd` | What a walked map must keep to. |
+| `poly/t4d_near_residency.gd` | Which cubes to have for somebody on foot. |
+| `runtime/t4d_walk_world.gd` | Builds and lets go of cubes, their bodies and gates; finds the stations. |
+| `runtime/t4d_walker.gd` | Somebody on foot and on the rails. |
+| `runtime/t4d_plain_cube.gd` | How a cube looks when the host paints nothing; the track and the station signs. |
+| `examples/walkabout/` | Three pieces (long, T, corner), two maps of them, and a view with a ring and buttons. |
+| `scripts/garden/worlds/world_walk.gd` | The same view as a hedgepet, among the game's own trees, rocks and brush. |
+
+Not built: a portal in a walked map; ramps, stairs and falls between levels; a cube two doorways off seen through both
+(its gate is shut); choosing which way to turn while riding (you choose a station and the way is found); sound; saving.
+
+**What was measured** (30 December 2026, Godot 4.7.2 headless on a small two-core server, one core, no graphics card;
+`tools/checks/tat4d_walk_check.gd`):
+
+| | |
+|---|---|
+| Every pair of doors of every two pieces, at each of the four turns, ridden through | 400 rides, 2320 cube borders, all 16 pairs of turns |
+| Largest jump at a border | 0.000000 m, 0.000000 degrees (to six places) |
+| Between any two steps of 5 cm | never more than 0.4 mm too far, never more than 0.19 degrees of turn |
+| Both maps walked end to end and back with a body | 44 doorways; never more than 4 cubes there; never a frame in a cube that was not |
+| Rides between every two stations, at 60 steps a second | 1711 m; never more than 0.6 mm past what the speed gives, never more than 0.50 degrees in a step |
+| A plain cube | 20 to 22 nodes; about 4 ms to build (slowest 6); ready to stand on after about 5 ms (slowest 9) |
+| A cube with the game's art | 33 to 35 nodes; about 26 ms (slowest, the first, 175) |
+| The whole scene, game's art, drawn in software | 180 to 247 nodes, 141 to 188 draw calls, 78 000 to 116 000 primitives |
+
+In the game's view the work is spread over frames (`Slicer`, 5 ms at a time). Drawn in software at a few frames a second,
+a cube was ready 0.9 to 1.7 s after it was begun. Nobody has run it in a browser or on a phone, so frame rate there is
+unknown. The pack is 30 files, 22 534 bytes.

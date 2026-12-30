@@ -99,7 +99,29 @@ The view never reads the fixtures: only a pack. With no `packs=` it looks beside
 (`tat4d_packs/polydemo/`), or in the host's `deploy/web/tat4d_packs/polydemo` at a desk. HedgePets opens it from the
 web address `?tat4d=poly`.
 
+## Worlds to walk in
+
+A map with `"rules": "walk"`: the pieces stand in one space, only the cube you are in and those one doorway away exist,
+and rails run between stations. Section 13 of the design.
+
+| File | What it is |
+|---|---|
+| `poly/t4d_doors.gd`, `poly/t4d_placement.gd` | The doorways of a cube; what a walked map must keep to, and what is said when it does not. |
+| `poly/t4d_near_residency.gd` | Which cubes to have for somebody on foot. |
+| `runtime/t4d_walk_world.gd` | Cubes with bodies and gates, built and let go. Call `follow(where they are)` each physics frame. `dress` paints. |
+| `runtime/t4d_walker.gd` | Somebody in it: set `wish` to walk; `board(address)` and `leave()` at a station. |
+| `runtime/t4d_plain_cube.gd` | The plain look, and the track and signs. |
+
+```
+godot --path . res://addons/tat4d/examples/walkabout/walk_view.tscn -- map=turned      (the ring, WASD or arrows; drag to look)
+```
+
+HedgePets opens its own version of that view, as a pet among its own trees, from the web address `?tat4d=walk`.
+
 ## Checks
+
+- `tools/checks/tat4d_walk_check.gd`: walked worlds: what is refused, every pair of doors at every turn ridden through,
+  both maps walked end to end with a body, stations, gates, a one-way door. Pictures: `tools/capture/capture_tat4d_walk.gd`.
 
 - `tools/checks/tat4d_poly_check.gd`: the polycube model with nothing drawn, in eight parts, each PASS or FAIL with a count.
 - `tools/checks/tat4d_poly_view_check.gd`: the polycube view: the ride, what is kept, a pack that is not there, a dead link.
@@ -110,4 +132,4 @@ web address `?tat4d=poly`.
   fall, and the rooms never meeting. Give it `-- trace.jsonl` to keep every crossing.
 - `tools/checks/tat4d_view_check.gd`: the view, driven by touches and a mouse (ring, switches, readout, looking round), and
   which web addresses open it. Pictures: `tools/capture/capture_tat4d_view.gd` (needs a display).
-- `tools/checks/tat4d_standalone_check.sh`: the maths, the two rooms and both polycube checks in an empty project that holds only this folder.
+- `tools/checks/tat4d_standalone_check.sh`: the maths, the two rooms and both polycube checks and the walk check in an empty project that holds only this folder.
