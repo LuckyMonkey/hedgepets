@@ -1,21 +1,36 @@
 extends SceneTree
 
-## Writes the polycube demo's cube pack to disk from its fixtures (addons/tat4d/examples/polycube/poly_fixtures.gd).
-## The pack is what the web build fetches from beside itself; it is never inside the build.
-##   godot --headless --path . --script tools/tat4d/write_poly_packs.gd [-- <folder>]
-## The folder defaults to deploy/web/tat4d_packs/polydemo. Files of an older pack that are no longer made are removed.
+## Writes the cube packs of the two examples to disk from their fixtures: polydemo (examples/polycube, looked at and
+## ridden through) and walkabout (examples/walkabout, walked in). A pack is what the web build fetches from beside
+## itself; it is never inside the build.
+##   godot --headless --path . --script tools/tat4d/write_poly_packs.gd [-- <folder> [polydemo | walkabout]]
+## With no folder both go to deploy/web/tat4d_packs/. Files of an older pack that are no longer made are removed.
 
-const Fixtures := preload("res://addons/tat4d/examples/polycube/poly_fixtures.gd")
+const PACKS := {
+	"polydemo": preload("res://addons/tat4d/examples/polycube/poly_fixtures.gd"),
+	"walkabout": preload("res://addons/tat4d/examples/walkabout/walk_fixtures.gd"),
+}
 
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	var dir: String = args[0] if args.size() > 0 else ProjectSettings.globalize_path("res://deploy/web/tat4d_packs/polydemo")
-	var pack: Dictionary = Fixtures.pack()
+	var ok := true
+	if args.size() > 0:
+		var id: String = args[1] if args.size() > 1 else "polydemo"
+		ok = PACKS.has(id) and _write(id, args[0])
+		if not PACKS.has(id):
+			print("FAIL write_poly_packs: no pack called ", id)
+	else:
+		for id: String in PACKS:
+			ok = _write(id, ProjectSettings.globalize_path("res://deploy/web/tat4d_packs/" + id)) and ok
+	quit(0 if ok else 1)
+
+
+func _write(id: String, dir: String) -> bool:
+	var pack: Dictionary = PACKS[id].pack()
 	if not (pack["problems"] as PackedStringArray).is_empty():
-		print("FAIL write_poly_packs: ", pack["problems"])
-		quit(1)
-		return
+		print("FAIL write_poly_packs, %s: %s" % [id, pack["problems"]])
+		return false
 	var old := _list(dir, "")
 	var bytes := 0
 	for path: String in pack["files"]:
@@ -28,7 +43,7 @@ func _init() -> void:
 	for path: String in old:
 		DirAccess.remove_absolute(dir.path_join(path))
 	print("wrote %d files, %d bytes, to %s (%d old files removed)" % [pack["files"].size(), bytes, dir, old.size()])
-	quit(0)
+	return true
 
 
 func _list(dir: String, under: String) -> Array:

@@ -16,6 +16,7 @@ var catalog := {}
 var defs := {}                           # definition id -> T4DPolyDef (every one in the catalog that a map here uses)
 var map: T4DPolyMap
 var residency: T4DResidency
+var keeper: GDScript = T4DResidency      # what decides which cubes to keep: this, or a script that extends it
 var problem := ""
 var _flying := 0
 var _last := {}                          # key -> the state last told
@@ -69,7 +70,7 @@ func _open(map_id: String) -> String:
 	if not m.problems.is_empty():
 		return "%s: %s" % [entry["path"], m.problems[0]]
 	map = m
-	residency = T4DResidency.new(map)
+	residency = keeper.new(map)
 	return ""
 
 
