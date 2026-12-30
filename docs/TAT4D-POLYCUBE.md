@@ -538,5 +538,6 @@ Not built: a portal in a walked map; ramps, stairs and falls between levels; a c
 | The whole scene, game's art, drawn in software | 180 to 247 nodes, 141 to 188 draw calls, 78 000 to 116 000 primitives |
 
 In the game's view the work is spread over frames (`Slicer`, 5 ms at a time). Drawn in software at a few frames a second,
-a cube was ready 0.9 to 1.7 s after it was begun. Nobody has run it in a browser or on a phone, so frame rate there is
+a cube was ready 1 to 1.8 s after it was begun, and the very first, which makes the leaf clusters all of them share,
+after 7.7 s. Four pictures from that run are in `tests/results/2026-12-30/tat4d_walk/`. Nobody has run it in a browser or on a phone, so frame rate there is
 unknown. The pack is 30 files, 22 534 bytes.

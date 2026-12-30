@@ -3,7 +3,7 @@ extends Node3D
 ## Walk about in a world made of giant cubes, and ride its rails from station to station. The worlds come from a cube
 ## pack fetched while this runs (a folder, or an address beside the web build); only the cube you are in and those one
 ## doorway away are ever there. Nothing of any game is used: a host with something better to look at extends this and
-## overrides _figure(), _light() and _dress() (HedgePets does: scripts/garden/worlds/world_walk.gd).
+## overrides _figure(), _light() and _dress() (HedgePets does).
 ##
 ## Walk with the ring (bottom left) or WASD / arrows, drag anywhere else to look round. At a station there is a button
 ## for every other station you can ride to; a cart waits a moment at each one on its way, and you may get off there.
