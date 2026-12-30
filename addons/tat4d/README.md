@@ -70,11 +70,44 @@ A host opens it however it likes. HedgePets does from the web address `?tat4d=1`
 Not there yet: no view through the openings in this fixture (you see the end of the sleeve until you're through), and a
 sleeve stands where `T4DPortalView.CLEAR` wants nothing, so the two can't be used together as they are.
 
+## Worlds made of giant cubes (`poly/`)
+
+A second, newer layer: a world is a polycube of giant cubes with ports on its outer faces and rails inside; worlds are
+fitted into maps; cubes are fetched from a pack while the game runs. The design, with the runbook beside it, is
+`docs/TAT4D-POLYCUBE.md` in the host's repository. It uses the frame, shape, socket, graph and portal view above
+unchanged, and does not use `T4DWorld` yet.
+
+| File | What it is |
+|---|---|
+| `poly/t4d_rot.gd` | The 24 turns of a cube, in whole numbers. |
+| `poly/t4d_poly_address.gd` | The name of a part: `world:cube:face:port` (`oak1:1,0,0:px:0,-1`). |
+| `poly/t4d_poly_def.gd` | A world as authored: cubes, ports (start, exit or both), seams, junctions, rails, routes. |
+| `poly/t4d_fit.gd`, `poly/t4d_poly_map.gd` | Worlds placed and fitted into a map; routes along the rails through several worlds. |
+| `poly/t4d_rail_rider.gd` | Something following a route: a pet, a camera. Waits at a gate; never a player. |
+| `poly/t4d_pack.gd`, `poly/t4d_pack_writer.gd` | The cube pack: plain JSON, every file checked by size and SHA-256. No code. |
+| `poly/t4d_residency.gd` | Which cubes to keep (full, preview, outline), fetch jobs, retries, a cache. |
+| `runtime/t4d_pack_source.gd`, `runtime/t4d_poly_world.gd` | Fetch from a folder or the web; open a map and keep it fed. |
+
+`examples/polycube/` is six fixture pieces, three maps of them, and a view:
+
+```
+godot --headless --path . --script tools/tat4d/write_poly_packs.gd -- /tmp/polydemo      (the pack, as files)
+godot --path . res://addons/tat4d/examples/polycube/poly_view.tscn -- packs=/tmp/polydemo map=ring mode=ride
+```
+
+The view never reads the fixtures: only a pack. With no `packs=` it looks beside a web build
+(`tat4d_packs/polydemo/`), or in the host's `deploy/web/tat4d_packs/polydemo` at a desk. HedgePets opens it from the
+web address `?tat4d=poly`.
+
 ## Checks
+
+- `tools/checks/tat4d_poly_check.gd`: the polycube model with nothing drawn, in eight parts, each PASS or FAIL with a count.
+- `tools/checks/tat4d_poly_view_check.gd`: the polycube view: the ride, what is kept, a pack that is not there, a dead link.
+  Pictures: `tools/capture/capture_tat4d_poly.gd` (needs a display).
 
 - `tools/checks/tat4d_check.gd`: the maths, shapes and joins (no game, a second or two).
 - `tools/checks/tat4d_phase_a_check.gd`: the two rooms. Crossings turned down three ways, a hundred walked crossings, a
   fall, and the rooms never meeting. Give it `-- trace.jsonl` to keep every crossing.
 - `tools/checks/tat4d_view_check.gd`: the view, driven by touches and a mouse (ring, switches, readout, looking round), and
   which web addresses open it. Pictures: `tools/capture/capture_tat4d_view.gd` (needs a display).
-- `tools/checks/tat4d_standalone_check.sh`: both of those in an empty project that holds only this folder.
+- `tools/checks/tat4d_standalone_check.sh`: the maths, the two rooms and both polycube checks in an empty project that holds only this folder.
