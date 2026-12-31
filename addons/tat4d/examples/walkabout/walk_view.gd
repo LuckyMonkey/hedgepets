@@ -39,6 +39,7 @@ var pitch := 0.3
 var readout: Label
 var rides: HFlowContainer                # a button for each place you can ride to, or for getting off
 var last := ""
+var elbow_room := 0.4                    # how far the camera keeps from what it would hit; more where walls are overgrown
 var _boom := BOOM
 var _since_look := 9.0
 var _ring: Control
@@ -210,10 +211,10 @@ func _aim(delta: float) -> void:
 	var head := figure.global_position + Vector3.UP * 1.3
 	var away := Basis(Vector3.UP, yaw) * Vector3(0, sin(pitch), cos(pitch))
 	var want := BOOM
-	var ask := PhysicsRayQueryParameters3D.create(head, head + away * (BOOM + 0.4), 1, [walker.get_rid()])
+	var ask := PhysicsRayQueryParameters3D.create(head, head + away * (BOOM + elbow_room), 1, [walker.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(ask)
 	if not hit.is_empty():
-		want = clampf(head.distance_to(hit["position"]) - 0.4, 0.6, BOOM)
+		want = clampf(head.distance_to(hit["position"]) - elbow_room, 0.6, BOOM)
 	_boom = want if want < _boom else move_toward(_boom, want, 5.0 * delta)
 	cam.look_at_from_position(head + away * _boom, head + Vector3.UP * 0.4)
 

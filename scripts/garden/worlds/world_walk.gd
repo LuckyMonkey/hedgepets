@@ -23,6 +23,7 @@ var pet: HedgePetNode
 
 func _ready() -> void:
 	Assets.web_fonts()
+	elbow_room = 2.4                                     # brush and door posts stand this deep along a wall
 	Slicer.active = true                                 # cubes are dressed a few milliseconds a frame, while you walk
 	super()
 

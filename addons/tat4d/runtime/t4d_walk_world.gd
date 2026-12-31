@@ -78,7 +78,7 @@ func start() -> Dictionary:
 	for d: Dictionary in doors[T4DDoors.key(e["world"], map.def_of(e["world"]).ports[e["port"]]["cell"])]:
 		if d["id"] == e["port"]:
 			var f: Transform3D = d["frame"]
-			return {"pos": f * Vector3(3.0, -(d["size"] as Vector2).y * 0.5, -5.0), "dir": -f.basis.z}
+			return {"pos": f * Vector3(1.8, -(d["size"] as Vector2).y * 0.5, -9.0), "dir": -f.basis.z}   # far enough in for a camera to stand behind you
 	return {}
 
 
