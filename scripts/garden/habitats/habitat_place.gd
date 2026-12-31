@@ -452,7 +452,7 @@ func _place_camera(delta: float) -> void:
 	cam_habitat = world.active
 	_seen = Transform3D.IDENTITY
 	for s: T4DSocket in world.graph.sockets_of(world.active):      # the camera hasn't come through yet: it's still over there
-		if s.in_line(world.node_of(world.active).to_local(pose.origin), 0.0, 0.12):
+		if s.in_line(world.node_of(world.active).to_local(pose.origin)) and T4DPortalView.is_through(pose, world.socket_frame(world.active, s.id)):
 			var there := world.beyond(s.id)
 			if not there.is_empty():
 				pose = (there["map"] as Transform3D) * pose

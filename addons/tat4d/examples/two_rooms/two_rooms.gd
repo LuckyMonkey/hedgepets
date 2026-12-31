@@ -184,6 +184,7 @@ func _wish() -> Vector3:
 func _build_traveller() -> void:
 	traveller = CharacterBody3D.new()
 	traveller.name = "Traveller"
+	traveller.collision_mask = 1 | Room.OUTSIDE
 	var shape := CollisionShape3D.new()
 	shape.shape = CapsuleShape3D.new()
 	(shape.shape as CapsuleShape3D).radius = WIDE

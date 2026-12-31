@@ -478,6 +478,11 @@ traveller is in the next cube once they are 1 m past the border, so standing in 
 own inside each of its doorways (`T4DProbe`). A doorway that leads nowhere stays shut. A port that is only a way in
 opens for somebody on the outside of it and shuts when they are 1 m clear.
 
+**Seeing into the next cube.** Nothing is faked: the next cube is really there beyond the doorway, so the view through is
+right from anywhere, there is nothing to change on the way through, and it costs no second camera. It is there before its
+gate opens and is freed when you are two doorways off. A second camera (`T4DPortalView`) is only for joins space could not
+hold: the two rooms, the polycube demo, the block woods and the ball woods.
+
 **Rails** run from doorway to doorway in one sweep, square to both faces, so heading carries on over a border whichever
 way the pieces are turned. A junction may have a `dir`, the line its rails leave it along; without one a ride may turn
 a corner there on the spot, which a player would feel. `T4DPolyMap.ride` finds a way with no such corner and no turning

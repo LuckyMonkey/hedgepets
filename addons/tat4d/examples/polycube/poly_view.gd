@@ -594,7 +594,14 @@ func _show_beyond() -> void:
 		var from: Transform3D = (_worlds[e["from"]]["node"] as Node3D).global_transform
 		var to: Transform3D = (_worlds[e["to"]]["node"] as Node3D).global_transform
 		var s := m.def_of(e["from"]).socket_of(e["from_port"])
-		_portal.show_through(cam, from * s.frame, s.size, to * m.map_of(e) * from.affine_inverse(), _env, 0.5)
+		var map := to * m.map_of(e) * from.affine_inverse()
+		if T4DPortalView.is_through(cam.global_transform, from * s.frame):       # (the last centimetres: too near for a picture)
+			cam.global_transform = map * cam.global_transform
+			_portal.rest()
+		elif T4DPortalView.in_sight(cam, from * s.frame, s.size):
+			_portal.show_through(cam, from * s.frame, s.size, map, _env, 0.5)
+		else:
+			_portal.rest()                               # round a bend: nothing to draw until it comes into the picture
 		showing = e["id"]
 	else:
 		_portal.rest()

@@ -21,6 +21,8 @@ Rules a host has to keep:
   velocity, its goal and its camera by `map`.
 - The traveller changes habitat a little way past an opening (`T4DWorld.COMMIT`). Until the camera has gone through too, draw from where the camera
   is (`beyond()` gives the way back).
+- A camera closer than `T4DPortalView.TOO_NEAR` to an opening can't be shown a picture in it. Ask `is_through` which room it
+  belongs in.
 - Put nothing within `T4DPortalView.CLEAR` outside an opening: the view is drawn a little way back, so that whoever is part
   way through is in front of it, and anything else there would be too.
 
@@ -61,14 +63,15 @@ godot --path . res://addons/tat4d/examples/two_rooms/two_rooms_view.tscn
   still built, it is not ready, and the gate shuts. "Leave the gates open" is the host's mistake: you walk through, the
   world refuses, and you are put back where you last stood.
 - "Back" reloads the page without its query in a browser, and goes to the project's main scene anywhere else.
-- The camera draws in to 2.5 m at a doorway so that it fits inside the sleeve on the far side; it is as far behind you
-  just after a crossing as just before. The rooms are ruled in metre squares by the view only; the fixture's own
+- The camera tips over to look straight down at the hole in the floor, so that it goes down after you. The rooms are ruled in metre squares by the view only; the fixture's own
   two colours and nothing else.
 
 A host opens it however it likes. HedgePets does from the web address `?tat4d=1`.
 
-Not there yet: no view through the openings in this fixture (you see the end of the sleeve until you're through), and a
-sleeve stands where `T4DPortalView.CLEAR` wants nothing, so the two can't be used together as they are.
+In that view every opening that leads somewhere now shows the next room, live (`T4DPortalView.share_out`), and the camera
+stays behind, looking through, until it has come through itself, so nothing jumps. For that the rooms draw only their inner
+faces and no sleeves (`room.gd`, `open_up`): a sleeve would stand where `T4DPortalView.CLEAR` wants nothing. You can still
+stand in one. One level deep: an opening seen through an opening is a plain surface, the colour of the room beyond.
 
 ## Worlds made of giant cubes (`poly/`)
 
@@ -130,6 +133,8 @@ HedgePets opens its own version of that view, as a pet among its own trees, from
 - `tools/checks/tat4d_check.gd`: the maths, shapes and joins (no game, a second or two).
 - `tools/checks/tat4d_phase_a_check.gd`: the two rooms. Crossings turned down three ways, a hundred walked crossings, a
   fall, and the rooms never meeting. Give it `-- trace.jsonl` to keep every crossing.
+- `tools/checks/tat4d_portal_view_check.gd`: seeing into the next room, and that what is seen is what is walked into. With a
+  display it compares pictures. What it costs: `tools/perf/tat4d_portal_cost.gd` (needs a display).
 - `tools/checks/tat4d_view_check.gd`: the view, driven by touches and a mouse (ring, switches, readout, looking round), and
   which web addresses open it. Pictures: `tools/capture/capture_tat4d_view.gd` (needs a display).
 - `tools/checks/tat4d_standalone_check.sh`: the maths, the two rooms and both polycube checks and the walk check in an empty project that holds only this folder.

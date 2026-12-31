@@ -4,8 +4,10 @@ extends "two_rooms.gd"
 ## seen the code. It is the same fixture (two_rooms.gd runs underneath, unchanged); this adds only what a person needs:
 ##
 ## - light enough to read every face, and a sign across the top of each opening saying where it leads;
-## - a camera that follows behind and never goes through a wall (it draws in at a doorway, so that it fits in the
-##   sleeve on the other side: the crossing is still a cut, there is no view through an opening yet);
+## - a live view of the next room through every opening that leads there now (T4DPortalView), so that what you see is
+##   what you walk into; an opening seen through an opening is a plain surface the colour of the room beyond;
+## - a camera that follows behind and never goes through a wall. When you have gone through an opening it is still in the
+##   room you left, looking through at you, until it comes through itself: nothing on the screen jumps (_aim);
 ## - a ring to walk with and drag-to-look, beside the keys;
 ## - a readout in plain words: which room you are in, crossings so far, each opening open or shut and why, and what
 ##   happened last (a crossing, or being turned back and why);
@@ -17,7 +19,11 @@ extends "two_rooms.gd"
 ## Checked by tools/checks/tat4d_view_check.gd.
 
 const BOOM := 6.7                        # how far behind the camera sits when nothing is in the way
-const TIGHT := 2.5                       # ...and at an opening, so it fits in the sleeve beyond (level metres)
+const ELBOW := 0.4                       # it keeps this far from what it would hit
+const DOWN_TIP := 1.45                   # ...and at a hole in the floor, looking nearly straight down it from this close,
+const DOWN_BOOM := 3.0                   #    so that it goes down the hole behind you and not through the floor
+const VIEWS := 2                         # live views at once: each draws the next room again
+const SHARE := 1.0                       # how fine they are, of the screen's own pixels
 const SKY := Color(0.80, 0.84, 0.88)
 const INK := Color(0.13, 0.12, 0.10)
 const PAPER := Color(0.96, 0.94, 0.88, 0.92)
@@ -53,7 +59,11 @@ var again_button: Button
 var readout: Label
 var ring_centre := Vector2.ZERO
 var ring_radius := 150.0
+var cam_room := ""                       # where the camera is: the room you are in, or the one you have just left
+var _was_in := ""
 var _boom := BOOM
+var _views: Array[T4DPortalView] = []
+var _env: Environment
 var _stick_pointer := NO_POINTER
 var _look_pointers := {}
 var _ring: Control
@@ -90,7 +100,7 @@ func toggle_floor() -> void:
 	if r == null:
 		return
 	if r.is_solid():
-		r.body.collision_layer = 0
+		r.make_hollow()
 	else:
 		make_solid(other())
 
@@ -197,6 +207,10 @@ func _build_looking() -> void:
 	fill.light_energy = 0.3
 	add_child(fill)
 	var env := Environment.new()
+	_env = env
+	for k in range(VIEWS):
+		_views.append(T4DPortalView.new())
+		add_child(_views[k])
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -314,24 +328,58 @@ func _dress(habitat: String) -> void:
 	for part: Node in node.get_children():
 		if part is MeshInstance3D:
 			(part as MeshInstance3D).material_override = squared
+	node.open_up()
+	var rims := []
 	for s: T4DSocket in world.graph.sockets_of(habitat):
 		var e := world.graph.edge(habitat, s.id)
+		rims.append_array(_rim(s))
+		if not e.is_empty():
+			var still := T4DPortalView.still(s.size, _mist(e["to"]))      # for when nobody is drawing a view of what's there
+			still.transform = T4DPortalView.facing_in(s.frame)
+			node.add_child(still)
 		if not e.is_empty():                             # an opening you can only come in by has nothing to announce
 			var over_it := _sign("%s\nto the %s room" % [_name(s.id), e["to"]], 44)
 			if s.kind == "walk":
-				over_it.transform = Transform3D(s.frame.basis * Basis(Vector3.UP, PI), s.frame * Vector3(0, s.size.y * 0.5 - 0.55, -0.03))    # across the top of the opening
+				over_it.transform = Transform3D(s.frame.basis * Basis(Vector3.UP, PI), s.frame * Vector3(0, s.size.y * 0.5 + 0.85, -0.03))    # over the opening
 			else:
 				over_it.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 				over_it.position = s.frame * Vector3(0, 0, -1.0)
+				over_it.visibility_range_begin = DOWN_BOOM + 2.0       # not in the way when you look down it
 			node.add_child(over_it)
 		var gate: MeshInstance3D = node.gate_mesh(s.id)
 		gate.material_override = _grey
 		var shut := _sign("SHUT" if not e.is_empty() else "IN ONLY", 52)
 		shut.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -0.13))
-		if s.kind != "walk":
-			shut.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.UP, PI), Vector3(0, 0, -0.13))
 		gate.add_child(shut)
 		_shut_signs[habitat][s.id] = shut
+	T4DPlainCube.blocks(node, "Rims", rims, (LOOKS[habitat] as Color).darkened(0.35))
+
+
+## The colour of the air in a room, for an opening into it that nobody is drawing a view for.
+static func _mist(habitat: String) -> Color:
+	return (LOOKS[habitat] as Color).lightened(0.3)
+
+
+## A frame round an opening, standing into the room: [[where, size], ...].
+static func _rim(s: T4DSocket) -> Array:
+	const WIDE := 0.25
+	var deep := 0.2 if s.face != "ny" else 0.04          # (nobody should trip on one in a floor)
+	var out := []
+	for side: float in [-1.0, 1.0]:
+		out.append([s.frame * Transform3D(Basis.IDENTITY, Vector3(side * (s.size.x + WIDE) * 0.5, 0, -deep * 0.5)), Vector3(WIDE, s.size.y, deep)])
+		if side > 0.0 or s.kind != "walk":
+			out.append([s.frame * Transform3D(Basis.IDENTITY, Vector3(0, side * (s.size.y + WIDE) * 0.5, -deep * 0.5)), Vector3(s.size.x + WIDE * 2.0, WIDE, deep)])
+	return out
+
+
+## The room you are not in can be seen: its gates stand as they would if you were there.
+func _set_gates() -> void:
+	super()
+	for h: String in world.residents():
+		if h != world.active and room(h) != null:
+			for s: T4DSocket in world.graph.sockets_of(h):
+				var e := world.graph.edge(h, s.id)
+				room(h).set_shut(s.id, gates_work and (e.is_empty() or not world.is_ready_for(e["to"])))
 
 
 func _sign(text: String, font_size: int) -> Label3D:
@@ -352,6 +400,7 @@ func _show() -> void:
 		if room(h) != null and _dressed.get(h, 0) != room(h).get_instance_id():
 			_dress(h)
 	_aim()
+	_show_beyond()
 	var here_name: String = world.active
 	var lines := ["t@4D test rooms (not the game)", "You are in the %s room." % here_name.to_upper(), "Crossings so far: %d" % world.crossings, ""]
 	for s: T4DSocket in world.graph.sockets_of(world.active):
@@ -393,28 +442,104 @@ func _tell(lines: Array) -> void:
 			"at": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "stick": [snappedf(stick.x, 0.01), snappedf(stick.y, 0.01)], "ring": [ring_centre.x / size.x, ring_centre.y / size.y, ring_radius / size.x]}))
 
 
+## The camera behind the traveller. Everything is worked out as if the room the traveller is in went on through its
+## openings; if that leaves the camera beyond one, it is really in the room there, and is put where it is in that room.
 func _aim() -> void:
 	var head := traveller.global_position + Vector3.UP * 0.5
-	var away := Basis(Vector3.UP, _look) * Vector3(0, sin(pitch), cos(pitch))
-	var want := minf(BOOM, _room_at_openings() / maxf(cos(pitch), 0.2))
-	var ask := PhysicsRayQueryParameters3D.create(head, head + away * (want + 0.4), 1, [traveller.get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(ask)
-	if not hit.is_empty():
-		want = clampf(head.distance_to(hit["position"]) - 0.4, 0.6, want)
+	var down := _over_a_hole()
+	var tip := lerpf(pitch, DOWN_TIP, down)
+	var away := Basis(Vector3.UP, _look) * Vector3(0, sin(tip), cos(tip))
+	var want := _reach(head, away, lerpf(BOOM, DOWN_BOOM, down))
 	_boom = want if want < _boom else move_toward(_boom, want, 5.0 * get_physics_process_delta_time())
-	_cam.global_position = head + away * _boom
-	_cam.look_at(head + Vector3.UP * 0.45)                # the traveller sits low in the picture, under the readout
+	var pose := Transform3D(Basis.IDENTITY, head + away * _boom).looking_at(head + Vector3.UP * 0.45)       # the traveller sits low in the picture, under the readout
+	cam_room = world.active
+	var by := _opening_for(head, pose)
+	if by != "":
+		var link := world.beyond(by)
+		if not link.is_empty():
+			pose = (link["map"] as Transform3D) * pose
+			cam_room = link["habitat"]
+	_cam.global_transform = pose
 
 
-## How far behind (level) the camera may sit so near an opening: the same just before a crossing and just after it, so
-## the camera doesn't jump in or out as well as changing rooms.
-func _room_at_openings() -> float:
-	var most := BOOM
-	var p := here().pose.origin
+## The opening of the active room that a camera at `pose` has to be the other side of, or "".
+func _opening_for(head: Vector3, pose: Transform3D) -> String:
+	var way := _way_out(head, pose.origin)
 	for s: T4DSocket in world.graph.sockets_of(world.active):
-		if s.kind != "walk":
+		if (way.get("socket", "") == s.id or s.in_line(world.node_of(world.active).to_local(pose.origin), 0.0, T4DPortalView.TOO_NEAR)) \
+			and T4DPortalView.is_through(pose, world.socket_frame(world.active, s.id)):
+			return s.id
+	return ""
+
+
+## How far from `head` along `away` the camera can go, up to `most`: until a wall, here or in the room beyond an opening.
+func _reach(head: Vector3, away: Vector3, most: float) -> float:
+	var far := head + away * (most + ELBOW)
+	var way := _way_out(head, far)
+	var turn: Vector3 = far if way.is_empty() else head.lerp(far, way["part"])
+	var clear := _clear(head, turn)
+	if not way.is_empty() and clear == INF:
+		clear = head.distance_to(turn)
+		var link := world.beyond(way["socket"])
+		if not link.is_empty():
+			var map: Transform3D = link["map"]
+			clear += _clear(map * turn, map * far)
+	return clampf(clear - ELBOW, 0.6, most)
+
+
+## How far it is to a wall or a floor between two places, or INF. Gates and sleeves don't count: _way_out knows about openings.
+func _clear(from: Vector3, to: Vector3) -> float:
+	if from.distance_to(to) < 0.001:
+		return INF
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1, [traveller.get_rid()]))
+	return INF if hit.is_empty() else from.distance_to(hit["position"])
+
+
+## The opening of the active room that a straight line goes out by: {"socket", "part": how far along}, or {}. (A traveller
+## part way through one is still in this room, but beyond the opening already.)
+func _way_out(from: Vector3, to: Vector3) -> Dictionary:
+	for s: T4DSocket in world.graph.sockets_of(world.active):
+		var inv := world.socket_frame(world.active, s.id).affine_inverse()
+		var a := inv * from
+		var b := inv * to
+		if b.z <= 0.0:
 			continue
-		var q := s.frame.affine_inverse() * p
-		var aside := maxf(absf(q.x) - s.size.x * 0.5, 0.0)
-		most = minf(most, TIGHT + maxf(absf(q.z) - T4DWorld.COMMIT, 0.0) + aside)
+		var part := 0.0 if a.z >= 0.0 else a.z / (a.z - b.z)
+		var hit := a.lerp(b, part)
+		if absf(hit.x) <= s.size.x * 0.5 and absf(hit.y) <= s.size.y * 0.5:
+			return {"socket": s.id, "part": part}
+	return {}
+
+
+## 1 at a hole in the floor you could fall down, and while the camera follows you down it; 0 well away from one.
+func _over_a_hole() -> float:
+	var most := 0.0
+	for s: T4DSocket in world.graph.sockets_of(world.active):
+		if s.kind == "walk":
+			continue
+		var q := world.socket_frame(world.active, s.id).affine_inverse() * traveller.global_position
+		var aside := Vector2(maxf(absf(q.x) - s.size.x * 0.5, 0.0), maxf(absf(q.y) - s.size.y * 0.5, 0.0)).length()
+		if world.is_passable(s.id):
+			most = maxf(most, 1.0 - smoothstep(0.0, 2.0, aside))
+		elif not world.beyond(s.id).is_empty():          # just come down it
+			most = maxf(most, 1.0 - smoothstep(DOWN_BOOM + 1.0, DOWN_BOOM + 5.0, -q.z))
 	return most
+
+
+## A live view in each opening the camera can see that leads somewhere now, nearest first.
+func _show_beyond() -> void:
+	var wanted := []
+	for s: T4DSocket in world.graph.sockets_of(cam_room):
+		var link := world.beyond(s.id, cam_room)
+		var frame := world.socket_frame(cam_room, s.id)
+		if link.is_empty() or world.graph.edge(cam_room, s.id).is_empty() or not T4DPortalView.in_sight(_cam, frame, s.size):
+			continue
+		wanted.append({"key": cam_room + "/" + s.id, "frame": frame, "size": s.size, "map": link["map"], "env": _env, "mist": _mist(link["habitat"]), "far": frame.origin.distance_squared_to(_cam.global_position)})
+	wanted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["far"] < b["far"])
+	T4DPortalView.share_out(_views, wanted, _cam, SHARE, cam_room != _was_in and _was_in != "")
+	_was_in = cam_room
+
+
+## The openings being drawn live, as "room/socket".
+func live() -> Array:
+	return _views.filter(func(v: T4DPortalView) -> bool: return v.key != "").map(func(v: T4DPortalView) -> String: return v.key)

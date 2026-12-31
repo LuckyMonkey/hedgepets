@@ -10,12 +10,17 @@ const LAYER := 1 << 19
 ## a body) is in front of it. So nothing else may stand within CLEAR outside an opening: it would be in front too.
 const PUSH := 1.6
 const CLEAR := 2.0
+## A camera this near an opening is too near to be shown a picture in it (the surface meets the near plane): it should
+## already be in the room it is looking into. See is_through.
+const TOO_NEAR := 0.12
+const CLEARING := 0.35                   # seconds for a plain surface to turn into a view (share_out)
 
 var view: SubViewport
 var eye: Camera3D
 var surface: MeshInstance3D
 var key := ""                            # what it's showing (host's choice), "" when idle
 var _mat: ShaderMaterial
+var _clearing: Tween
 
 
 func _init() -> void:
@@ -54,6 +59,55 @@ static func still(size: Vector2, mist: Color) -> MeshInstance3D:
 	return n
 
 
+## Can this camera see any of an opening at `frame` (global)? Not from behind it, nor when all of it is outside the
+## picture. Nothing need be drawn for one it can't see.
+static func in_sight(cam: Camera3D, frame: Transform3D, size: Vector2) -> bool:
+	if (frame.affine_inverse() * cam.global_position).z > 0.0:
+		return false
+	var left: PackedVector3Array = []
+	for c: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+		left.append(frame * Vector3(c.x * size.x, c.y * size.y, 0.0))
+	var sides := cam.get_frustum()
+	sides[0] = Plane(cam.global_basis.z, cam.global_position)        # the near plane, but at the eye: an opening the camera is just going through is still in sight
+	for side: Plane in sides:
+		left = Geometry3D.clip_polygon(left, side)
+		if left.size() < 3:
+			return false
+	return true
+
+
+## Is a camera at `pose` on the far side of the opening at `frame`? In the last few centimetres either way it counts as
+## being in whichever room it looks into, so that it is never close up against a picture. (Whether it is in line with
+## the opening at all is the host's to say.)
+static func is_through(pose: Transform3D, frame: Transform3D) -> bool:
+	var z := (frame.affine_inverse() * pose.origin).z
+	return z > TOO_NEAR or (z > -TOO_NEAR and pose.basis.z.dot(frame.basis.z) < 0.0)
+
+
+## Give a small pool of views to the openings that want one, best first; a view stays on the opening it is on.
+## `wanted`: [{"key", "frame", "size", "map", "env", "mist"}], as show_through takes them. `soft`: the camera has just come
+## into a room, where the openings had plain surfaces a moment ago: a view that starts now clears out of that colour.
+static func share_out(pool: Array[T4DPortalView], wanted: Array, cam: Camera3D, share: float, soft := false) -> void:
+	wanted = wanted.slice(0, pool.size())
+	var idle: Array[T4DPortalView] = []
+	var on := {}
+	for v in pool:
+		if v.key != "" and wanted.any(func(w: Dictionary) -> bool: return w["key"] == v.key):
+			on[v.key] = v
+		else:
+			idle.append(v)
+	for w: Dictionary in wanted:
+		var v: T4DPortalView = on.get(w["key"], null)
+		if v == null:
+			v = idle.pop_back()
+			v.key = w["key"]
+			v._clear(w["mist"], CLEARING if soft else 0.0)
+		v.show_through(cam, w["frame"], w["size"], w["map"], w["env"], share)
+	for v in idle:
+		if v.key != "":
+			v.rest()
+
+
 ## Faces into the habitat: the quad's front is +Z, a socket's +Z is out.
 static func facing_in(frame: Transform3D) -> Transform3D:
 	return frame * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
@@ -88,6 +142,21 @@ func rest() -> void:
 	key = ""
 	surface.visible = false
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+## Turn from a plain colour into the picture over `seconds`.
+func _clear(mist: Color, seconds: float) -> void:
+	if _clearing != null:
+		_clearing.kill()
+	_mat.set_shader_parameter("mist", mist)
+	_mat.set_shader_parameter("live", 0.0 if seconds > 0.0 else 1.0)
+	if seconds > 0.0:
+		_clearing = create_tween()
+		_clearing.tween_property(_mat, "shader_parameter/live", 1.0, seconds)
+
+
+func is_clear() -> bool:
+	return _clearing == null or not _clearing.is_running()
 
 
 ## Rest, and give its picture's memory back until it's next used.

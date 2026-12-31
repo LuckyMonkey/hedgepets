@@ -34,7 +34,8 @@ func _run() -> void:
 	var text: String = place.readout.text
 	_want(text.contains("You are in the AMBER room.") and text.contains("Crossings so far: 0") and text.contains("East door: OPEN, to teal")
 		and text.contains("Hole in the floor: OPEN, to teal"), "the readout at the start:\n%s" % text)
-	_want(root.find_children("*", "Camera3D", true, false).size() == 1 and root.find_children("*", "WorldEnvironment", true, false).size() == 1, "not one camera and one sky")
+	var views := root.find_children("*", "SubViewport", true, false).size()
+	_want(views == place.VIEWS and root.find_children("*", "Camera3D", true, false).size() == 1 + views and root.find_children("*", "WorldEnvironment", true, false).size() == 1, "not one camera, one more for each view through an opening, and one sky")
 	for b: Button in [place.back_button, place.floor_button, place.gates_button, place.again_button]:
 		_want(b.is_visible_in_tree() and b.size.x > 100.0 and b.size.y >= 80.0 and b.text != "" and Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(b.get_global_rect()), "a button is missing, tiny or off the screen: %s %s" % [b.text, b.get_global_rect()])
 	_want(place.back_button.text.contains("Back") and place.back_button.pressed.get_connections().size() == 1 and place.has_method("leave"), "no way back")
@@ -106,9 +107,8 @@ func _run() -> void:
 	_mouse(middle + Vector2(200, 60), false)
 	await _ticks(3)
 	_want(absf(place._look - look) > 0.3 and place.pitch > tip + 0.05 and place.stick == Vector2.ZERO, "a drag didn't look round (%.2f to %.2f)" % [look, place._look])
-	var cam: Camera3D = root.find_children("*", "Camera3D", true, false)[0]
-	var eye: Vector3 = place.world.address_of(cam.global_transform).pose.origin
-	_want(eye.x > 0.0 and eye.x < 10.0 and eye.z > 0.0 and eye.z < 10.0 and eye.y > 0.0, "the camera is outside the room (%s)" % eye)
+	var eye: Vector3 = w.address_of(place._cam.global_transform, place.cam_room).pose.origin       # (it may not have come through the door behind you yet)
+	_want(eye.x > 0.0 and eye.x < 10.0 and eye.z > 0.0 and eye.z < 10.0 and eye.y > 0.0, "the camera is outside its room (%s in %s)" % [eye, place.cam_room])
 	print("doors: %d addresses, ?tat4d=1 opens the fixture and nothing else does" % doors)
 	print("view: ring through the east door in %d ticks; gate held; turned back once with the reason shown; home; %d crossings, %d notes" % [ticks, w.crossings, place.trace.size()])
 	print("PASS tat4d_view_check" if _failed == 0 else "%d failed" % _failed)
