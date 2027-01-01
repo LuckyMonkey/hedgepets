@@ -156,13 +156,18 @@ func _build_staged() -> void:
 	add_child(card)
 	Slicer.active = true                                 # big slices: you're waiting, but the card still moves
 	Slicer.budget_us = 40000
+	var start := Time.get_ticks_msec()
+	var took := {}
 	for i in steps.size():
 		card.stage(str(steps[i][0]), float(i) / steps.size())
 		await get_tree().process_frame                     # let the card draw before the work
 		await get_tree().process_frame
+		var t0 := Time.get_ticks_msec()
 		await (steps[i][1] as Callable).call()
+		took[steps[i][0]] = Time.get_ticks_msec() - t0
 	Slicer.active = false
 	card.finish()
+	print("HedgePets: %s ready in %d ms %s" % [name, Time.get_ticks_msec() - start, took])
 
 
 func loading_note() -> String:
