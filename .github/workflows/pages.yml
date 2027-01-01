@@ -28,15 +28,21 @@ jobs:
           use-dotnet: false
           include-templates: true
 
-      - name: Export Web build
+      - name: Import
+        run: godot --headless --path . --editor --quit
+
+      - name: The ready-made woods, a pack of their own that the game fetches (scripts/garden/woods_pack.gd)
+        timeout-minutes: 20
         run: |
-          mkdir -p build/web
-          godot --headless --path . --editor --quit
-          # the ready-made woods, a pack of their own that the game fetches (scripts/garden/woods_pack.gd)
           sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri > /dev/null
-          xvfb-run -a -s "-screen 0 320x240x24" godot --audio-driver Dummy --rendering-driver opengl3 --resolution 320x240 --path . \
+          timeout 900 xvfb-run -a -s "-screen 0 320x240x24" godot --audio-driver Dummy --rendering-driver opengl3 --resolution 320x240 --path . \
             --script tools/bake/compile_woods.gd
           test -s world/woods_compiled.scn
+
+      - name: Export Web build
+        timeout-minutes: 20
+        run: |
+          mkdir -p build/web
           # the startup cache is not committed (.gitignore): bake it, as tools/deploy_web.sh does
           godot --headless --audio-driver Dummy --path . --script tools/bake/bake_shadows.gd
           godot --headless --audio-driver Dummy --path . --script tools/bake/bake_cache.gd
