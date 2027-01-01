@@ -30,7 +30,8 @@ static func ensure() -> bool:
 	var url := str(JavaScriptBridge.eval("new URL('woods.pck?v=%s', document.baseURI).href" % Telemetry.VERSION))
 	var request := HTTPRequest.new()
 	tree.root.add_child(request)
-	request.timeout = 40.0                                    # a slow line: build the woods here instead
+	request.timeout = 12.0                                    # about what the pack saves: on a slow line build the woods here
+	request.download_chunk_size = 4 * 1024 * 1024             # one chunk a frame: the usual 64 KB makes 270 frames of it
 	var err := request.request(url)
 	if err != OK:
 		request.queue_free()
