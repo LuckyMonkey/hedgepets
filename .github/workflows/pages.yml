@@ -11,7 +11,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,10 +32,24 @@ jobs:
         run: |
           mkdir -p build/web
           godot --headless --path . --editor --quit
+          # the ready-made woods, a pack of their own that the game fetches (scripts/garden/woods_pack.gd)
+          sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri > /dev/null
+          xvfb-run -a -s "-screen 0 320x240x24" godot --audio-driver Dummy --rendering-driver opengl3 --resolution 320x240 --path . \
+            --script tools/bake/compile_woods.gd
+          test -s world/woods_compiled.scn
           # the startup cache is not committed (.gitignore): bake it, as tools/deploy_web.sh does
           godot --headless --audio-driver Dummy --path . --script tools/bake/bake_shadows.gd
           godot --headless --audio-driver Dummy --path . --script tools/bake/bake_cache.gd
           godot --headless --path . --export-release "Web" build/web/index.html
+          godot --headless --path . --export-pack "Woods Pack" build/web/woods.pck
+          test "$(stat -c %s build/web/woods.pck)" -gt 1000000
+          cp deploy/web/manifest.webmanifest deploy/web/icon-180.png deploy/web/icon-192.png deploy/web/icon-512.png build/web/
+          sed -i '/href="index.apple-touch-icon.png"/d' build/web/index.html
+          rm -f build/web/*.import build/web/index.apple-touch-icon.png
+          # the guide and the survey are pages on the fridge, not here
+          sed -i 's#href="/hedgepets/\(howto\|feedback\)"#href="https://go.fridge.run/hedgepets/\1"#' build/web/index.html
+          test "$(grep -c 'https://go.fridge.run/hedgepets/' build/web/index.html)" -ge 2
+          ls -la build/web
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -44,6 +58,7 @@ jobs:
 
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'     # a run on a branch only builds
     runs-on: ubuntu-latest
     environment:
       name: github-pages

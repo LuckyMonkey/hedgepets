@@ -2,10 +2,10 @@ class_name WoodsPack
 extends RefCounted
 
 ## Web-only lazy fetch for the compiled woods resource pack. Desktop/editor builds read res:// directly.
-## HTTPRequest writes into the browser's persistent user filesystem, so a second visit does not download it again.
+## The pack is kept in the browser's persistent user filesystem, so a second visit does not download it again.
+## The file name carries the build, so a new build does not keep the old woods.
 
-const PACK_PATH := "user://woods.pck"
-const PACK_URL := "/hedgepets/woods.pck"
+const PACK_PATH := "user://woods-" + Telemetry.VERSION + ".pck"
 static var _ready := false
 static var _loading := false
 
@@ -25,10 +25,13 @@ static func ensure() -> bool:
 	if tree == null:
 		_loading = false
 		return false
+	_forget_old()
+	# HTTPRequest refuses an address without a host ("/hedgepets/woods.pck"), so the page says where it is.
+	var url := str(JavaScriptBridge.eval("new URL('woods.pck?v=%s', document.baseURI).href" % Telemetry.VERSION))
 	var request := HTTPRequest.new()
 	tree.root.add_child(request)
-	request.download_file = PACK_PATH
-	var err := request.request(PACK_URL)
+	request.timeout = 40.0                                    # a slow line: build the woods here instead
+	var err := request.request(url)
 	if err != OK:
 		request.queue_free()
 		_loading = false
@@ -36,8 +39,21 @@ static func ensure() -> bool:
 	var result: Array = await request.request_completed
 	var ok := int(result[0]) == HTTPRequest.RESULT_SUCCESS and int(result[1]) == 200
 	if ok:
+		# Not download_file: on the web (4.7.2) that file is still empty when the request says it is done.
+		var file := FileAccess.open(PACK_PATH, FileAccess.WRITE)
+		if file != null:
+			file.store_buffer(result[3])
+			file.close()
 		ok = ProjectSettings.load_resource_pack(PACK_PATH, false)
+	if not ok and FileAccess.file_exists(PACK_PATH):          # not a pack after all
+		DirAccess.remove_absolute(PACK_PATH)
 	request.queue_free()
 	_loading = false
 	_ready = ok
 	return ok
+
+
+static func _forget_old() -> void:
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with("woods") and f.ends_with(".pck"):
+			DirAccess.remove_absolute("user://" + f)
