@@ -23,7 +23,7 @@ var nursery: Node3D                   # nursery.gd
 # ------------------------------------------------------------------ building it (once)
 ## Built in steps (Elsewhere shows a loading card between them; the bake runs them all at once).
 func build_steps() -> Array:
-	return [["Finding the trails", _build_trails],
+	return [["Fetching the woods", WoodsPack.ensure], ["Finding the trails", _build_trails],
 		["Shaping the hills and the creek", _layered.bind("Ground", _static_step.bind("land", _build_land))],
 		["Growing the trees", _layered.bind("Trees", _build_trees)],
 		["Ferns and fallen logs", _layered.bind("Undergrowth", _static_step.bind("undergrowth", _build_undergrowth))],
@@ -109,11 +109,6 @@ var compiling := false                 # tools/bake/compile_woods.gd: copy what 
 var recorded := {}                     # compiling: key -> {"nodes": [detached copies], "state": int}
 var _compiled: Node                    # the instanced compiled scene while building from it, or null
 var compiled_used := false
-
-
-func enter() -> void:
-	await WoodsPack.ensure()
-	await super.enter()
 
 
 static func source_stamp() -> String:
